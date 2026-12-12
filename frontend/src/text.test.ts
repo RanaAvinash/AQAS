@@ -26,7 +26,17 @@ describe("segment", () => {
   });
 
   it("returns the whole text when nothing is coded", () => {
-    expect(segment("hello", [])).toEqual([{ text: "hello", start: 0, end: 5, codeIds: [] }]);
+    expect(segment("hello", [])).toEqual([
+      { text: "hello", start: 0, end: 5, codeIds: [], annotationIds: [] },
+    ]);
+  });
+
+  it("marks annotated runs", () => {
+    const segs = segment("hello world", [], [{ id: 7, start: 6, end: 11 }]);
+    expect(segs.map((s) => [s.text, s.annotationIds])).toEqual([
+      ["hello ", []],
+      ["world", [7]],
+    ]);
   });
 });
 

@@ -1,5 +1,13 @@
 import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { api, AttributeType, Case, casesApi, Classification, DocumentSummary } from "./api";
+import {
+  api,
+  AttributeType,
+  Case,
+  casesApi,
+  Classification,
+  DocumentSummary,
+  LinkType,
+} from "./api";
 
 const ALL = "all";
 
@@ -33,7 +41,13 @@ function ValueCell({
   );
 }
 
-export default function CasesView({ projectId }: { projectId: number }) {
+export default function CasesView({
+  projectId,
+  onOpenMemo,
+}: {
+  projectId: number;
+  onOpenMemo: (type: LinkType, id: number, name: string) => void;
+}) {
   const [classifications, setClassifications] = useState<Classification[]>([]);
   const [cases, setCases] = useState<Case[]>([]);
   const [docs, setDocs] = useState<DocumentSummary[]>([]);
@@ -354,6 +368,9 @@ export default function CasesView({ projectId }: { projectId: number }) {
             ))}
           </ul>
           {docs.length === 0 && <p>No files in this project yet.</p>}
+          <button type="button" onClick={() => onOpenMemo("case", selected.id, selected.name)}>
+            Case memo
+          </button>{" "}
           <button
             type="button"
             className="danger"

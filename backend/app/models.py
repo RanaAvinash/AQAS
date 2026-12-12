@@ -37,6 +37,9 @@ class Project(Base):
     classifications: Mapped[list["Classification"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
+    memos: Mapped[list["Memo"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
     cases: Mapped[list["Case"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
@@ -63,6 +66,10 @@ class Document(Base):
         back_populates="document", cascade="all, delete-orphan"
     )
     cases: Mapped[list["Case"]] = relationship(secondary=case_documents, back_populates="documents")
+    annotations: Mapped[list["Annotation"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan"
+    )
+    memo: Mapped["Memo | None"] = relationship(back_populates="document")
 
 
 class Code(Base):
@@ -90,6 +97,7 @@ class Code(Base):
     references: Mapped[list["CodedReference"]] = relationship(
         back_populates="code", cascade="all, delete-orphan"
     )
+    memo: Mapped["Memo | None"] = relationship(back_populates="code")
 
 
 class CodedReference(Base):
@@ -182,6 +190,7 @@ class Case(Base):
     documents: Mapped[list[Document]] = relationship(
         secondary=case_documents, back_populates="cases", order_by="Document.name"
     )
+    memo: Mapped["Memo | None"] = relationship(back_populates="case")
 
 
 class AttributeValue(Base):
@@ -197,3 +206,52 @@ class AttributeValue(Base):
 
     case: Mapped[Case] = relationship(back_populates="values")
     attribute: Mapped[Attribute] = relationship(back_populates="values")
+
+
+class Memo(Base):
+    """A researcher's note. It can stand alone or be linked to one file, code or case;
+    each item has at most one linked memo. Deleting the item unlinks the memo."""
+
+    __tablename__ = "memos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text, default="")
+    document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL"), unique=True, default=None
+    )
+    code_id: Mapped[int | None] = mapped_column(
+        ForeignKey("codes.id", ondelete="SET NULL"), unique=True, default=None
+    )
+    case_id: Mapped[int | None] = mapped_column(
+        ForeignKey("cases.id", ondelete="SET NULL"), unique=True, default=None
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
+
+    project: Mapped[Project] = relationship(back_populates="memos")
+    document: Mapped[Document | None] = relationship(back_populates="memo")
+    code: Mapped[Code | None] = relationship(back_populates="memo")
+    case: Mapped[Case | None] = relationship(back_populates="memo")
+
+
+class Annotation(Base):
+    """A comment on a span of a document's text (code point offsets, end exclusive)."""
+
+    __tablename__ = "annotations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    start: Mapped[int] = mapped_column(Integer)
+    end: Mapped[int] = mapped_column(Integer)
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    document: Mapped[Document] = relationship(back_populates="annotations")

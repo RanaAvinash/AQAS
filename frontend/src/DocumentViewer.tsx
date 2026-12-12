@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Code, codesApi, codingApi, DocumentFull, Reference } from "./api";
+import {
+  Annotation,
+  annotationsApi,
+  Code,
+  codesApi,
+  codingApi,
+  DocumentFull,
+  Reference,
+} from "./api";
 import CodePicker from "./CodePicker";
 import { segment, utf16ToCodePoint } from "./text";
 
@@ -36,12 +44,16 @@ export default function DocumentViewer({
   doc,
   codes,
   onCodesChanged,
+  onOpenMemo,
 }: {
   doc: DocumentFull;
   codes: Code[];
   onCodesChanged: () => void;
+  onOpenMemo?: () => void;
 }) {
   const [refs, setRefs] = useState<Reference[]>([]);
+  const [annotations, setAnnotations] = useState<Annotation[]>([]);
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [codeId, setCodeId] = useState<number | null>(null);
   const [newCode, setNewCode] = useState("");
@@ -50,11 +62,22 @@ export default function DocumentViewer({
 
   useEffect(() => {
     setSelection(null);
-    codingApi.list(doc.id).then(setRefs).catch((e: Error) => setError(e.message));
+    setNoteDraft(null);
+    codingApi
+      .list(doc.id)
+      .then(setRefs)
+      .catch((e: Error) => setError(e.message));
+    annotationsApi
+      .forDocument(doc.id)
+      .then(setAnnotations)
+      .catch((e: Error) => setError(e.message));
   }, [doc.id]);
 
   const codeById = useMemo(() => new Map(codes.map((c) => [c.id, c])), [codes]);
-  const segments = useMemo(() => segment(doc.content, refs), [doc.content, refs]);
+  const segments = useMemo(
+    () => segment(doc.content, refs, annotations),
+    [doc.content, refs, annotations],
+  );
   const codesHere = useMemo(() => {
     const counts = new Map<number, number>();
     refs.forEach((r) => counts.set(r.code_id, (counts.get(r.code_id) ?? 0) + 1));
@@ -93,9 +116,37 @@ export default function DocumentViewer({
     }
   }
 
+  async function saveNote() {
+    if (!selection || !noteDraft?.trim()) return;
+    try {
+      const note = await annotationsApi.create(doc.id, selection.start, selection.end, noteDraft);
+      setAnnotations((prev) => [...prev, note].sort((a, b) => a.start - b.start));
+      setNoteDraft(null);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  async function removeNote(id: number) {
+    try {
+      await annotationsApi.remove(id);
+      setAnnotations((prev) => prev.filter((a) => a.id !== id));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
   return (
     <article className="viewer" aria-label={doc.name}>
-      <h2>{doc.name}</h2>
+      <div className="viewer-header">
+        <h2>{doc.name}</h2>
+        {onOpenMemo && (
+          <button type="button" onClick={onOpenMemo}>
+            File memo
+          </button>
+        )}
+      </div>
       <div className="coding-bar" role="toolbar" aria-label="Coding">
         <span className="selection-info">
           {selection
@@ -103,7 +154,11 @@ export default function DocumentViewer({
             : "Select text to code it"}
         </span>
         <CodePicker codes={codes} value={codeId} onChange={setCodeId} label="Code to apply" />
-        <button type="button" disabled={!selection || codeId === null} onClick={() => apply("code")}>
+        <button
+          type="button"
+          disabled={!selection || codeId === null}
+          onClick={() => apply("code")}
+        >
           Code
         </button>
         <button
@@ -123,7 +178,27 @@ export default function DocumentViewer({
         <button type="button" disabled={!selection || !newCode.trim()} onClick={codeAtNew}>
           Code at new
         </button>
+        <button type="button" disabled={!selection} onClick={() => setNoteDraft("")}>
+          Annotate
+        </button>
       </div>
+      {noteDraft !== null && selection && (
+        <div className="note-form">
+          <p className="hint">Annotation on “{selection.text.slice(0, 80)}”</p>
+          <textarea
+            aria-label="Annotation text"
+            value={noteDraft}
+            onChange={(e) => setNoteDraft(e.target.value)}
+            autoFocus
+          />
+          <button type="button" disabled={!noteDraft.trim()} onClick={saveNote}>
+            Save annotation
+          </button>
+          <button type="button" onClick={() => setNoteDraft(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
       {codesHere.length > 0 && (
         <ul className="coded-at" aria-label="Codes in this file">
@@ -137,12 +212,19 @@ export default function DocumentViewer({
       )}
       <div className="document-text" ref={textRef} onMouseUp={onMouseUp} onKeyUp={onMouseUp}>
         {segments.map((s) => {
-          if (s.codeIds.length === 0) return <span key={s.start}>{s.text}</span>;
+          const noted = s.annotationIds.length > 0 ? "annotated" : undefined;
+          if (s.codeIds.length === 0)
+            return (
+              <span key={s.start} className={noted}>
+                {s.text}
+              </span>
+            );
           const colors = s.codeIds.map((id) => codeById.get(id)?.color ?? "#888888");
           const names = s.codeIds.map((id) => codeById.get(id)?.name ?? "").join(", ");
           return (
             <mark
               key={s.start}
+              className={noted}
               title={names}
               data-codes={names}
               style={{
@@ -158,6 +240,27 @@ export default function DocumentViewer({
           );
         })}
       </div>
+      {annotations.length > 0 && (
+        <section className="annotations" aria-label="Annotations">
+          <h3>Annotations ({annotations.length})</h3>
+          <ol>
+            {annotations.map((a) => (
+              <li key={a.id}>
+                <blockquote>{a.text}</blockquote>
+                <p>{a.body}</p>
+                <button
+                  type="button"
+                  className="icon"
+                  aria-label={`Delete annotation ${a.body}`}
+                  onClick={() => removeNote(a.id)}
+                >
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
     </article>
   );
 }
