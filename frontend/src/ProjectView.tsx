@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Code, codesApi, Project } from "./api";
+import CasesView from "./CasesView";
 import CodesView from "./CodesView";
 import FilesView from "./FilesView";
 
-export type Section = "Files" | "Codes";
+export type Section = "Files" | "Codes" | "Cases";
 
 export default function ProjectView({
   project,
@@ -37,6 +38,8 @@ export default function ProjectView({
           onCodesChanged={refreshCodes}
           openDocumentId={openDocumentId}
         />
+      ) : section === "Cases" ? (
+        <CasesView projectId={project.id} />
       ) : (
         <CodesView
           projectId={project.id}

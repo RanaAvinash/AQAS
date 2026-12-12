@@ -137,3 +137,83 @@ export const codingApi = {
       body: json({ code_id: codeId, start, end }),
     }),
 };
+
+export type AttributeType = "text" | "number" | "date";
+
+export interface Attribute {
+  id: number;
+  name: string;
+  type: AttributeType;
+}
+
+export interface Classification {
+  id: number;
+  name: string;
+  attributes: Attribute[];
+  case_count: number;
+}
+
+export interface Case {
+  id: number;
+  name: string;
+  description: string;
+  classification_id: number | null;
+  /** attribute id -> value */
+  values: Record<string, string>;
+  document_ids: number[];
+}
+
+export interface CaseImportSummary {
+  classification: Classification;
+  cases_created: number;
+  cases_updated: number;
+  attributes_created: string[];
+  errors: string[];
+}
+
+export const casesApi = {
+  classifications: (projectId: number) =>
+    request<Classification[]>(`/projects/${projectId}/classifications`),
+  createClassification: (projectId: number, name: string) =>
+    request<Classification>(`/projects/${projectId}/classifications`, {
+      method: "POST",
+      body: json({ name }),
+    }),
+  deleteClassification: (id: number) =>
+    request<void>(`/classifications/${id}`, { method: "DELETE" }),
+  createAttribute: (classificationId: number, name: string, type: AttributeType) =>
+    request<Attribute>(`/classifications/${classificationId}/attributes`, {
+      method: "POST",
+      body: json({ name, type }),
+    }),
+  deleteAttribute: (id: number) => request<void>(`/attributes/${id}`, { method: "DELETE" }),
+  list: (projectId: number) => request<Case[]>(`/projects/${projectId}/cases`),
+  create: (projectId: number, name: string, classificationId: number | null) =>
+    request<Case>(`/projects/${projectId}/cases`, {
+      method: "POST",
+      body: json({ name, classification_id: classificationId }),
+    }),
+  fromDocuments: (projectId: number, documentIds: number[], classificationId: number | null) =>
+    request<Case[]>(`/projects/${projectId}/cases/from-documents`, {
+      method: "POST",
+      body: json({ document_ids: documentIds, classification_id: classificationId }),
+    }),
+  update: (
+    id: number,
+    input: { name?: string; classification_id?: number; unclassify?: boolean },
+  ) => request<Case>(`/cases/${id}`, { method: "PATCH", body: json(input) }),
+  setValues: (id: number, values: Record<number, string>) =>
+    request<Case>(`/cases/${id}/values`, { method: "PUT", body: json(values) }),
+  setDocuments: (id: number, documentIds: number[]) =>
+    request<Case>(`/cases/${id}/documents`, { method: "PUT", body: json(documentIds) }),
+  remove: (id: number) => request<void>(`/cases/${id}`, { method: "DELETE" }),
+  importSheet: (projectId: number, file: File, classificationName: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("classification_name", classificationName);
+    return request<CaseImportSummary>(`/projects/${projectId}/cases/import`, {
+      method: "POST",
+      body: form,
+    });
+  },
+};

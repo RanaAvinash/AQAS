@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Table, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -8,6 +8,14 @@ from app.db import Base
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+case_documents = Table(
+    "case_documents",
+    Base.metadata,
+    Column("case_id", ForeignKey("cases.id", ondelete="CASCADE"), primary_key=True),
+    Column("document_id", ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True),
+)
 
 
 class Project(Base):
@@ -24,6 +32,12 @@ class Project(Base):
         back_populates="project", cascade="all, delete-orphan"
     )
     codes: Mapped[list["Code"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
+    classifications: Mapped[list["Classification"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
+    cases: Mapped[list["Case"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
 
@@ -48,6 +62,7 @@ class Document(Base):
     references: Mapped[list["CodedReference"]] = relationship(
         back_populates="document", cascade="all, delete-orphan"
     )
+    cases: Mapped[list["Case"]] = relationship(secondary=case_documents, back_populates="documents")
 
 
 class Code(Base):
@@ -98,3 +113,87 @@ class CodedReference(Base):
 
     code: Mapped[Code] = relationship(back_populates="references")
     document: Mapped[Document] = relationship(back_populates="references")
+
+
+ATTRIBUTE_TYPES = ("text", "number", "date")
+
+
+class Classification(Base):
+    """A kind of case (e.g. Participant, Organisation) and the attributes it has."""
+
+    __tablename__ = "classifications"
+    __table_args__ = (UniqueConstraint("project_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(200))
+
+    project: Mapped[Project] = relationship(back_populates="classifications")
+    attributes: Mapped[list["Attribute"]] = relationship(
+        back_populates="classification",
+        cascade="all, delete-orphan",
+        order_by="Attribute.position",
+    )
+    cases: Mapped[list["Case"]] = relationship(back_populates="classification")
+
+
+class Attribute(Base):
+    __tablename__ = "attributes"
+    __table_args__ = (UniqueConstraint("classification_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    classification_id: Mapped[int] = mapped_column(
+        ForeignKey("classifications.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    type: Mapped[str] = mapped_column(String(16), default="text")
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+    classification: Mapped[Classification] = relationship(back_populates="attributes")
+    values: Mapped[list["AttributeValue"]] = relationship(
+        back_populates="attribute", cascade="all, delete-orphan"
+    )
+
+
+class Case(Base):
+    """A unit of analysis, such as a participant, linked to the files about it."""
+
+    __tablename__ = "cases"
+    __table_args__ = (UniqueConstraint("project_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    classification_id: Mapped[int | None] = mapped_column(
+        ForeignKey("classifications.id", ondelete="SET NULL"), index=True, default=None
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    project: Mapped[Project] = relationship(back_populates="cases")
+    classification: Mapped[Classification | None] = relationship(back_populates="cases")
+    values: Mapped[list["AttributeValue"]] = relationship(
+        back_populates="case", cascade="all, delete-orphan"
+    )
+    documents: Mapped[list[Document]] = relationship(
+        secondary=case_documents, back_populates="cases", order_by="Document.name"
+    )
+
+
+class AttributeValue(Base):
+    __tablename__ = "attribute_values"
+
+    case_id: Mapped[int] = mapped_column(
+        ForeignKey("cases.id", ondelete="CASCADE"), primary_key=True
+    )
+    attribute_id: Mapped[int] = mapped_column(
+        ForeignKey("attributes.id", ondelete="CASCADE"), primary_key=True
+    )
+    value: Mapped[str] = mapped_column(Text)
+
+    case: Mapped[Case] = relationship(back_populates="values")
+    attribute: Mapped[Attribute] = relationship(back_populates="values")
