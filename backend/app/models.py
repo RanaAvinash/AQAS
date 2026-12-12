@@ -72,6 +72,9 @@ class Document(Base):
     annotations: Mapped[list["Annotation"]] = relationship(
         back_populates="document", cascade="all, delete-orphan"
     )
+    case_references: Mapped[list["CaseReference"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan"
+    )
     memo: Mapped["Memo | None"] = relationship(back_populates="document")
     set_memberships: Mapped[list["SetMember"]] = relationship(
         back_populates="document", cascade="all, delete-orphan"
@@ -210,6 +213,9 @@ class Case(Base):
         secondary=case_documents, back_populates="cases", order_by="Document.name"
     )
     memo: Mapped["Memo | None"] = relationship(back_populates="case")
+    references: Mapped[list["CaseReference"]] = relationship(
+        back_populates="case", cascade="all, delete-orphan"
+    )
     set_memberships: Mapped[list["SetMember"]] = relationship(
         back_populates="case", cascade="all, delete-orphan"
     )
@@ -351,3 +357,25 @@ class SeeAlsoLink(Base):
     target: Mapped[Document] = relationship(
         back_populates="incoming_links", foreign_keys=[target_document_id]
     )
+
+
+class CaseReference(Base):
+    """A span of a document coded at a case, e.g. one speaker's turns in a focus group.
+
+    Whole-file membership is ``case_documents``; this is for parts of files.
+    Offsets are code points into ``Document.content``, end exclusive.
+    """
+
+    __tablename__ = "case_references"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), index=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    start: Mapped[int] = mapped_column(Integer)
+    end: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    case: Mapped[Case] = relationship(back_populates="references")
+    document: Mapped[Document] = relationship(back_populates="case_references")

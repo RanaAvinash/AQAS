@@ -1,8 +1,13 @@
 from collections.abc import Iterator
+from pathlib import Path
 
-from sqlalchemy import create_engine, text
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+BASELINE_REVISION = "0001"
 
 
 class Base(DeclarativeBase):
@@ -19,11 +24,20 @@ class Database:
         self.engine = make_engine(url)
         self.session_factory = sessionmaker(bind=self.engine, expire_on_commit=False)
 
-    def create_all(self) -> None:
-        # Import models so they register on Base.metadata.
-        from app import models  # noqa: F401
+    def migrate(self) -> None:
+        """Bring the schema up to date with Alembic migrations.
 
-        Base.metadata.create_all(self.engine)
+        Databases created before migrations existed (by ``create_all``) match
+        the baseline revision, so they are stamped at it and then upgraded.
+        """
+        config = Config()
+        config.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
+        with self.engine.begin() as conn:
+            config.attributes["connection"] = conn
+            tables = set(inspect(conn).get_table_names())
+            if "projects" in tables and "alembic_version" not in tables:
+                command.stamp(config, BASELINE_REVISION)
+            command.upgrade(config, "head")
 
     def is_healthy(self) -> bool:
         try:

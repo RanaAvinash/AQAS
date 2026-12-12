@@ -21,6 +21,31 @@ jobs:
       - run: ruff format --check .
       - run: pytest -q
 
+  backend-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: aqas
+          POSTGRES_PASSWORD: aqas
+          POSTGRES_DB: aqas_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U aqas" --health-interval 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      AQAS_TEST_POSTGRES_URL: postgresql+psycopg://aqas:aqas@localhost:5432/aqas_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e '.[dev]'
+      - run: pytest -q tests/test_migrations.py
+
   frontend:
     runs-on: ubuntu-latest
     defaults:

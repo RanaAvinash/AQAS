@@ -14,7 +14,15 @@ const classification = {
 
 function setup() {
   const cases = [
-    { id: 5, name: "P1", description: "", classification_id: 1, values: { "11": "34" }, document_ids: [9] },
+    {
+      id: 5,
+      name: "P1",
+      description: "",
+      classification_id: 1,
+      values: { "11": "34" },
+      document_ids: [9],
+      passage_count: 0,
+    },
   ];
   const calls: { url: string; method: string; body: unknown }[] = [];
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });

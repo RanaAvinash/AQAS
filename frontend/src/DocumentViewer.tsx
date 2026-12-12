@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Annotation,
   annotationsApi,
+  Case,
+  caseCodingApi,
+  CaseReference,
+  casesApi,
   Code,
   codesApi,
   codingApi,
@@ -12,6 +16,7 @@ import {
   SeeAlsoLink,
 } from "./api";
 import CodePicker from "./CodePicker";
+import CodingStripes, { StripeItem } from "./CodingStripes";
 import { segment, utf16ToCodePoint } from "./text";
 
 interface Selection {
@@ -69,6 +74,18 @@ export default function DocumentViewer({
   const [newCode, setNewCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const textRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const [cases, setCases] = useState<Case[]>([]);
+  const [caseRefs, setCaseRefs] = useState<CaseReference[]>([]);
+  const [caseId, setCaseId] = useState<number | null>(null);
+  const [showStripes, setShowStripes] = useState(true);
+
+  useEffect(() => {
+    casesApi
+      .list(doc.project_id)
+      .then(setCases)
+      .catch(() => setCases([]));
+  }, [doc.project_id]);
 
   useEffect(() => {
     setSelection(null);
@@ -82,6 +99,10 @@ export default function DocumentViewer({
       .then(setAnnotations)
       .catch((e: Error) => setError(e.message));
     setLinking(false);
+    caseCodingApi
+      .list(doc.id)
+      .then(setCaseRefs)
+      .catch((e: Error) => setError(e.message));
     linksApi
       .forDocument(doc.id)
       .then(setLinks)
@@ -101,6 +122,38 @@ export default function DocumentViewer({
       .filter((x): x is { code: Code; count: number } => !!x.code)
       .sort((a, b) => a.code.name.localeCompare(b.code.name));
   }, [refs, codeById]);
+
+  const stripeItems = useMemo<StripeItem[]>(() => {
+    const items: StripeItem[] = codesHere.map(({ code }) => ({
+      key: `code-${code.id}`,
+      label: code.name,
+      color: code.color,
+      spans: refs.filter((r) => r.code_id === code.id),
+    }));
+    const caseIds = [...new Set(caseRefs.map((r) => r.case_id))];
+    for (const id of caseIds) {
+      const c = cases.find((x) => x.id === id);
+      if (!c) continue;
+      items.push({
+        key: `case-${id}`,
+        label: `Case: ${c.name}`,
+        color: "#6b7280",
+        spans: caseRefs.filter((r) => r.case_id === id),
+      });
+    }
+    return items;
+  }, [codesHere, refs, caseRefs, cases]);
+
+  async function applyCase(action: "code" | "uncode") {
+    if (!selection || caseId === null) return;
+    try {
+      const fn = action === "code" ? caseCodingApi.code : caseCodingApi.uncode;
+      setCaseRefs(await fn(doc.id, caseId, selection.start, selection.end));
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
 
   const onMouseUp = useCallback(() => {
     if (textRef.current) setSelection(readSelection(textRef.current, doc.content));
@@ -221,6 +274,36 @@ export default function DocumentViewer({
         <button type="button" disabled={!selection || !newCode.trim()} onClick={codeAtNew}>
           Code at new
         </button>
+        {cases.length > 0 && (
+          <>
+            <select
+              aria-label="Case to apply"
+              value={caseId ?? ""}
+              onChange={(e) => setCaseId(e.target.value ? Number(e.target.value) : null)}
+            >
+              <option value="">Choose a case…</option>
+              {cases.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={!selection || caseId === null}
+              onClick={() => applyCase("code")}
+            >
+              Code at case
+            </button>
+            <button
+              type="button"
+              disabled={!selection || caseId === null}
+              onClick={() => applyCase("uncode")}
+            >
+              Uncode case
+            </button>
+          </>
+        )}
         <button type="button" disabled={!selection} onClick={() => setNoteDraft("")}>
           Annotate
         </button>
@@ -273,6 +356,16 @@ export default function DocumentViewer({
         </div>
       )}
       {error && <p className="error">{error}</p>}
+      {stripeItems.length > 0 && (
+        <label className="check stripes-toggle">
+          <input
+            type="checkbox"
+            checked={showStripes}
+            onChange={(e) => setShowStripes(e.target.checked)}
+          />
+          Show coding stripes
+        </label>
+      )}
       {codesHere.length > 0 && (
         <ul className="coded-at" aria-label="Codes in this file">
           {codesHere.map(({ code, count }) => (
@@ -283,35 +376,45 @@ export default function DocumentViewer({
           ))}
         </ul>
       )}
-      <div className="document-text" ref={textRef} onMouseUp={onMouseUp} onKeyUp={onMouseUp}>
-        {segments.map((s) => {
-          const noted = s.annotationIds.length > 0 ? "annotated" : undefined;
-          if (s.codeIds.length === 0)
+      <div className="document-scroll" ref={scrollerRef}>
+        <div className="document-text" ref={textRef} onMouseUp={onMouseUp} onKeyUp={onMouseUp}>
+          {segments.map((s) => {
+            const noted = s.annotationIds.length > 0 ? "annotated" : undefined;
+            if (s.codeIds.length === 0)
+              return (
+                <span key={s.start} className={noted}>
+                  {s.text}
+                </span>
+              );
+            const colors = s.codeIds.map((id) => codeById.get(id)?.color ?? "#888888");
+            const names = s.codeIds.map((id) => codeById.get(id)?.name ?? "").join(", ");
             return (
-              <span key={s.start} className={noted}>
+              <mark
+                key={s.start}
+                className={noted}
+                title={names}
+                data-codes={names}
+                style={{
+                  background: hexToRgba(colors[0], 0.22),
+                  boxShadow: colors
+                    .slice(0, 4)
+                    .map((c, i) => `inset 0 -${2 * (i + 1)}px 0 ${c}`)
+                    .join(", "),
+                }}
+              >
                 {s.text}
-              </span>
+              </mark>
             );
-          const colors = s.codeIds.map((id) => codeById.get(id)?.color ?? "#888888");
-          const names = s.codeIds.map((id) => codeById.get(id)?.name ?? "").join(", ");
-          return (
-            <mark
-              key={s.start}
-              className={noted}
-              title={names}
-              data-codes={names}
-              style={{
-                background: hexToRgba(colors[0], 0.22),
-                boxShadow: colors
-                  .slice(0, 4)
-                  .map((c, i) => `inset 0 -${2 * (i + 1)}px 0 ${c}`)
-                  .join(", "),
-              }}
-            >
-              {s.text}
-            </mark>
-          );
-        })}
+          })}
+        </div>
+        {showStripes && (
+          <CodingStripes
+            scrollerRef={scrollerRef}
+            textRef={textRef}
+            items={stripeItems}
+            version={segments}
+          />
+        )}
       </div>
       {links.length > 0 && (
         <section className="annotations" aria-label="See also">

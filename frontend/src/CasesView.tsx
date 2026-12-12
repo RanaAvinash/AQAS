@@ -3,6 +3,7 @@ import {
   api,
   AttributeType,
   Case,
+  caseCodingApi,
   casesApi,
   Classification,
   DocumentSummary,
@@ -83,6 +84,16 @@ export default function CasesView({
     [cases, active],
   );
   const selected = cases.find((c) => c.id === selectedId) ?? null;
+  const [passages, setPassages] = useState<{ id: number; document_name: string; text: string }[]>(
+    [],
+  );
+  useEffect(() => {
+    if (!selected || selected.passage_count === 0) return setPassages([]);
+    caseCodingApi
+      .passages(selected.id)
+      .then(setPassages)
+      .catch(() => setPassages([]));
+  }, [selected?.id, selected?.passage_count]);
   const classificationName = (id: number | null) =>
     classifications.find((c) => c.id === id)?.name ?? "Unclassified";
   const unlinkedDocs = docs.filter((d) => !cases.some((c) => c.document_ids.includes(d.id)));
@@ -370,6 +381,19 @@ export default function CasesView({
             ))}
           </ul>
           {docs.length === 0 && <p>No files in this project yet.</p>}
+          {passages.length > 0 && (
+            <>
+              <h4>Coded passages ({passages.length})</h4>
+              <ol className="references">
+                {passages.map((p) => (
+                  <li key={p.id}>
+                    <span className="hint">{p.document_name}</span>
+                    <blockquote>{p.text}</blockquote>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
           <button type="button" onClick={() => onOpenMemo("case", selected.id, selected.name)}>
             Case memo
           </button>{" "}
