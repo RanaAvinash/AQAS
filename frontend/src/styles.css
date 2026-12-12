@@ -24,7 +24,7 @@ body { margin: 0; }
 .sidebar button { text-align: left; padding: 8px 12px; border: 0; background: none; border-radius: 6px; }
 .content { padding: 24px 32px; }
 form { display: flex; gap: 8px; align-items: center; }
-input { padding: 6px 8px; min-width: 260px; }
+input:not([type]) { padding: 6px 8px; min-width: 260px; }
 .error { color: #b3261e; }
 .projects { padding-left: 20px; }
 .brand { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
@@ -41,3 +41,23 @@ button.link:hover { text-decoration: underline; }
 .file-list tr.selected { background: #eef3fa; }
 .viewer { background: #fff; border: 1px solid #dde1e7; border-radius: 8px; padding: 16px 24px; }
 .document-text { white-space: pre-wrap; line-height: 1.6; max-height: calc(100vh - 200px); overflow: auto; }
+.coding-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0 12px; border-bottom: 1px solid #e4e7ec; margin-bottom: 12px; }
+.coding-bar input { min-width: 140px; }
+.selection-info { font-size: 13px; color: #5b6573; min-width: 170px; }
+.document-text mark { color: inherit; border-radius: 2px; }
+.coded-at { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.codes { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 24px; align-items: start; }
+.code-tree table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.code-tree th, .code-tree td { text-align: left; padding: 6px 4px; border-bottom: 1px solid #e4e7ec; }
+.code-tree tr.selected { background: #eef3fa; }
+.stack { display: flex; flex-direction: column; align-items: stretch; gap: 6px; margin-bottom: 12px; }
+.stack input:not([type]) { min-width: 0; }
+.check { font-size: 13px; color: #5b6573; display: flex; gap: 6px; align-items: center; }
+.code-detail { background: #fff; border: 1px solid #dde1e7; border-radius: 8px; padding: 16px 24px; }
+.code-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.code-actions input:not([type]) { min-width: 200px; }
+.danger { color: #b3261e; }
+.references { padding-left: 20px; }
+.references li { margin-bottom: 12px; }
+.references blockquote { margin: 4px 0 0; padding-left: 12px; border-left: 3px solid #dde1e7; white-space: pre-wrap; }
