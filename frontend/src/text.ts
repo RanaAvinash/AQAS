@@ -19,16 +19,23 @@ export interface Segment {
   start: number;
   end: number;
   codeIds: number[];
+  annotationIds: number[];
 }
 
-/** Split text into runs that share the same set of codes. */
+interface Span {
+  start: number;
+  end: number;
+}
+
+/** Split text into runs that share the same set of codes and annotations. */
 export function segment(
   text: string,
-  refs: { code_id: number; start: number; end: number }[],
+  refs: (Span & { code_id: number })[],
+  annotations: (Span & { id: number })[] = [],
 ): Segment[] {
   const chars = Array.from(text);
   const bounds = new Set<number>([0, chars.length]);
-  for (const r of refs) {
+  for (const r of [...refs, ...annotations]) {
     bounds.add(Math.min(r.start, chars.length));
     bounds.add(Math.min(r.end, chars.length));
   }
@@ -39,7 +46,10 @@ export function segment(
     const codeIds = [
       ...new Set(refs.filter((r) => r.start <= start && r.end >= end).map((r) => r.code_id)),
     ];
-    segments.push({ text: chars.slice(start, end).join(""), start, end, codeIds });
+    const annotationIds = annotations
+      .filter((a) => a.start <= start && a.end >= end)
+      .map((a) => a.id);
+    segments.push({ text: chars.slice(start, end).join(""), start, end, codeIds, annotationIds });
   }
   return segments;
 }

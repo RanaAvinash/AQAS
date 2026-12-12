@@ -5,6 +5,7 @@ import {
   DocumentFull,
   DocumentSummary,
   ImportFailure,
+  LinkType,
   SUPPORTED_FILE_TYPES,
 } from "./api";
 import DocumentViewer from "./DocumentViewer";
@@ -20,11 +21,13 @@ export default function FilesView({
   codes,
   onCodesChanged,
   openDocumentId,
+  onOpenMemo,
 }: {
   projectId: number;
   codes: Code[];
   onCodesChanged: () => void;
   openDocumentId?: number | null;
+  onOpenMemo: (type: LinkType, id: number, name: string) => void;
 }) {
   const [docs, setDocs] = useState<DocumentSummary[]>([]);
   const [open, setOpen] = useState<DocumentFull | null>(null);
@@ -146,7 +149,14 @@ export default function FilesView({
         </table>
         {docs.length === 0 && <p>No files yet. Import interviews, notes or articles to start.</p>}
       </section>
-      {open && <DocumentViewer doc={open} codes={codes} onCodesChanged={onCodesChanged} />}
+      {open && (
+        <DocumentViewer
+          doc={open}
+          codes={codes}
+          onCodesChanged={onCodesChanged}
+          onOpenMemo={() => onOpenMemo("document", open.id, open.name)}
+        />
+      )}
     </div>
   );
 }

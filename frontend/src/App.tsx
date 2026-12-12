@@ -4,7 +4,7 @@ import ProjectList from "./ProjectList";
 import ProjectView, { Section } from "./ProjectView";
 
 const SECTIONS = ["Files", "Codes", "Cases", "Memos", "Queries"] as const;
-const READY: ReadonlySet<string> = new Set(["Files", "Codes", "Cases"]);
+const READY: ReadonlySet<string> = new Set(["Files", "Codes", "Cases", "Memos"]);
 
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null);

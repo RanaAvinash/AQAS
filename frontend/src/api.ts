@@ -217,3 +217,56 @@ export const casesApi = {
     });
   },
 };
+
+export type LinkType = "document" | "code" | "case";
+
+export interface Memo {
+  id: number;
+  title: string;
+  body: string;
+  link: { type: LinkType; id: number } | null;
+  link_name: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Annotation {
+  id: number;
+  document_id: number;
+  document_name: string;
+  start: number;
+  end: number;
+  body: string;
+  text: string;
+  created_at: string;
+}
+
+export const memosApi = {
+  list: (projectId: number) => request<Memo[]>(`/projects/${projectId}/memos`),
+  get: (id: number) => request<Memo>(`/memos/${id}`),
+  create: (projectId: number, title: string, link?: { type: LinkType; id: number }) =>
+    request<Memo>(`/projects/${projectId}/memos`, {
+      method: "POST",
+      body: json({ title, link: link ?? null }),
+    }),
+  update: (id: number, input: { title?: string; body?: string }) =>
+    request<Memo>(`/memos/${id}`, { method: "PATCH", body: json(input) }),
+  remove: (id: number) => request<void>(`/memos/${id}`, { method: "DELETE" }),
+  linked: (projectId: number, type: LinkType, id: number) =>
+    request<Memo | null>(`/projects/${projectId}/linked-memo?type=${type}&id=${id}`),
+  /** Open the memo linked to an item, creating it on first use. */
+  openLinked: async (projectId: number, type: LinkType, id: number, name: string) =>
+    (await memosApi.linked(projectId, type, id)) ??
+    memosApi.create(projectId, `${name} memo`, { type, id }),
+};
+
+export const annotationsApi = {
+  forDocument: (documentId: number) =>
+    request<Annotation[]>(`/documents/${documentId}/annotations`),
+  create: (documentId: number, start: number, end: number, body: string) =>
+    request<Annotation>(`/documents/${documentId}/annotations`, {
+      method: "POST",
+      body: json({ start, end, body }),
+    }),
+  remove: (id: number) => request<void>(`/annotations/${id}`, { method: "DELETE" }),
+};

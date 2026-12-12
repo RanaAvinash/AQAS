@@ -59,7 +59,7 @@ describe("CasesView", () => {
   });
 
   it("shows attribute columns for a classification and saves an edited value", async () => {
-    render(<CasesView projectId={1} />);
+    render(<CasesView projectId={1} onOpenMemo={() => {}} />);
     fireEvent.change(await screen.findByLabelText("Classification"), { target: { value: "1" } });
     const age = await screen.findByLabelText("Age for P1");
     expect(age).toHaveValue("34");
@@ -73,7 +73,7 @@ describe("CasesView", () => {
   });
 
   it("creates cases from files that are not in a case", async () => {
-    render(<CasesView projectId={1} />);
+    render(<CasesView projectId={1} onOpenMemo={() => {}} />);
     fireEvent.click(await screen.findByText("Create cases from files (1)"));
     await waitFor(() =>
       expect(calls.find((c) => c.url.endsWith("/from-documents"))?.body).toEqual({
@@ -84,7 +84,7 @@ describe("CasesView", () => {
   });
 
   it("imports a spreadsheet into the selected classification and reports the result", async () => {
-    render(<CasesView projectId={1} />);
+    render(<CasesView projectId={1} onOpenMemo={() => {}} />);
     fireEvent.change(await screen.findByLabelText("Classification"), { target: { value: "1" } });
     const file = new File(["Participant,Age\nP2,40\n"], "people.csv");
     fireEvent.change(screen.getByTestId("sheet-input"), { target: { files: [file] } });

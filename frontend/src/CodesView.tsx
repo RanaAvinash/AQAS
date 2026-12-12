@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Code, CodeReference, codesApi } from "./api";
+import { Code, CodeReference, codesApi, LinkType } from "./api";
 import CodePicker from "./CodePicker";
 import { descendantIds, flattenTree } from "./text";
 
@@ -10,11 +10,13 @@ export default function CodesView({
   codes,
   onChanged,
   onOpenDocument,
+  onOpenMemo,
 }: {
   projectId: number;
   codes: Code[];
   onChanged: () => void;
   onOpenDocument: (documentId: number) => void;
+  onOpenMemo: (type: LinkType, id: number, name: string) => void;
 }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [refs, setRefs] = useState<CodeReference[]>([]);
@@ -155,6 +157,12 @@ export default function CodesView({
                 Move to top level
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => onOpenMemo("code", selected.id, selected.name)}
+            >
+              Code memo
+            </button>
             <button type="button" className="danger" onClick={() => onDelete(selected)}>
               Delete
             </button>
