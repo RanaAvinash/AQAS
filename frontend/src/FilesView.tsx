@@ -1,5 +1,13 @@
 import { ChangeEvent, useEffect, useRef, useState } from "react";
-import { api, DocumentFull, DocumentSummary, ImportFailure, SUPPORTED_FILE_TYPES } from "./api";
+import {
+  api,
+  Code,
+  DocumentFull,
+  DocumentSummary,
+  ImportFailure,
+  SUPPORTED_FILE_TYPES,
+} from "./api";
+import DocumentViewer from "./DocumentViewer";
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -7,7 +15,17 @@ function formatSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export default function FilesView({ projectId }: { projectId: number }) {
+export default function FilesView({
+  projectId,
+  codes,
+  onCodesChanged,
+  openDocumentId,
+}: {
+  projectId: number;
+  codes: Code[];
+  onCodesChanged: () => void;
+  openDocumentId?: number | null;
+}) {
   const [docs, setDocs] = useState<DocumentSummary[]>([]);
   const [open, setOpen] = useState<DocumentFull | null>(null);
   const [failures, setFailures] = useState<ImportFailure[]>([]);
@@ -16,8 +34,19 @@ export default function FilesView({ projectId }: { projectId: number }) {
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    api.listDocuments(projectId).then(setDocs).catch((e: Error) => setError(e.message));
+    let current = true;
+    api
+      .listDocuments(projectId)
+      .then((list) => current && setDocs(list))
+      .catch((e: Error) => current && setError(e.message));
+    return () => {
+      current = false;
+    };
   }, [projectId]);
+
+  useEffect(() => {
+    if (openDocumentId) onOpen(openDocumentId);
+  }, [openDocumentId]);
 
   async function onFiles(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
@@ -27,9 +56,8 @@ export default function FilesView({ projectId }: { projectId: number }) {
     try {
       const result = await api.importDocuments(projectId, files);
       setFailures(result.failed);
-      setDocs((prev) =>
-        [...prev, ...result.imported].sort((a, b) => a.name.localeCompare(b.name)),
-      );
+      // Re-read the list so a slower earlier load can't overwrite new imports.
+      setDocs(await api.listDocuments(projectId));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -52,6 +80,7 @@ export default function FilesView({ projectId }: { projectId: number }) {
       await api.deleteDocument(doc.id);
       setDocs((prev) => prev.filter((d) => d.id !== doc.id));
       if (open?.id === doc.id) setOpen(null);
+      onCodesChanged();
     } catch (err) {
       setError((err as Error).message);
     }
@@ -117,12 +146,7 @@ export default function FilesView({ projectId }: { projectId: number }) {
         </table>
         {docs.length === 0 && <p>No files yet. Import interviews, notes or articles to start.</p>}
       </section>
-      {open && (
-        <article className="viewer" aria-label={open.name}>
-          <h2>{open.name}</h2>
-          <div className="document-text">{open.content}</div>
-        </article>
-      )}
+      {open && <DocumentViewer doc={open} codes={codes} onCodesChanged={onCodesChanged} />}
     </div>
   );
 }

@@ -74,3 +74,66 @@ export const api = {
   getDocument: (id: number) => request<DocumentFull>(`/documents/${id}`),
   deleteDocument: (id: number) => request<void>(`/documents/${id}`, { method: "DELETE" }),
 };
+
+export interface Code {
+  id: number;
+  project_id: number;
+  parent_id: number | null;
+  name: string;
+  description: string;
+  color: string;
+  reference_count: number;
+  document_count: number;
+}
+
+export interface CodeInput {
+  name?: string;
+  parent_id?: number | null;
+  description?: string;
+  color?: string;
+  move_to_root?: boolean;
+}
+
+/** A coded span; start/end are Unicode code point offsets, end exclusive. */
+export interface Reference {
+  id: number;
+  code_id: number;
+  document_id: number;
+  start: number;
+  end: number;
+  created_by: string;
+}
+
+export interface CodeReference extends Omit<Reference, "code_id"> {
+  document_name: string;
+  text: string;
+  created_at: string;
+}
+
+const json = (body: unknown) => JSON.stringify(body);
+
+export const codesApi = {
+  list: (projectId: number) => request<Code[]>(`/projects/${projectId}/codes`),
+  create: (projectId: number, input: CodeInput) =>
+    request<Code>(`/projects/${projectId}/codes`, { method: "POST", body: json(input) }),
+  update: (id: number, input: CodeInput) =>
+    request<Code>(`/codes/${id}`, { method: "PATCH", body: json(input) }),
+  remove: (id: number) => request<void>(`/codes/${id}`, { method: "DELETE" }),
+  merge: (id: number, targetId: number) =>
+    request<Code>(`/codes/${id}/merge-into/${targetId}`, { method: "POST" }),
+  references: (id: number) => request<CodeReference[]>(`/codes/${id}/references`),
+};
+
+export const codingApi = {
+  list: (documentId: number) => request<Reference[]>(`/documents/${documentId}/references`),
+  code: (documentId: number, codeId: number, start: number, end: number) =>
+    request<Reference[]>(`/documents/${documentId}/code`, {
+      method: "POST",
+      body: json({ code_id: codeId, start, end }),
+    }),
+  uncode: (documentId: number, codeId: number, start: number, end: number) =>
+    request<Reference[]>(`/documents/${documentId}/uncode`, {
+      method: "POST",
+      body: json({ code_id: codeId, start, end }),
+    }),
+};
