@@ -528,3 +528,91 @@ def _pooled(code_id: int, name: str, rows: list[ComparisonRow]) -> ComparisonRow
     return ComparisonRow(
         code_id=code_id, code_name=name, document_id=None, document_name=None, **result
     )
+
+
+# ---------- summaries for charts ----------
+
+
+class SummaryIn(Scope):
+    include_subcodes: bool = False
+
+
+class CodeSummary(BaseModel):
+    id: int
+    parent_id: int | None
+    name: str
+    color: str
+    references: int
+    documents: int
+    characters: int
+
+
+@router.post("/projects/{project_id}/queries/code-summary", response_model=list[CodeSummary])
+def code_summary(project_id: int, body: SummaryIn, session: SessionDep) -> list[CodeSummary]:
+    """How much coding each code has within the scope, in codebook order by name."""
+    _project_or_404(session, project_id)
+    scoped = _scoped_text(session, project_id, body)
+    codes = list(
+        session.scalars(select(Code).where(Code.project_id == project_id).order_by(Code.name))
+    )
+    out = []
+    for code in codes:
+        ids = _code_ids(session, project_id, [code.id], include_subcodes=body.include_subcodes)
+        coded = _coded_spans(session, ids)
+        references = documents = characters = 0
+        for doc, scope_spans in scoped:
+            found = intersect(scope_spans, coded.get(doc.id, []))
+            if found:
+                references += len(found)
+                documents += 1
+                characters += covered(found)
+        out.append(
+            CodeSummary(
+                id=code.id,
+                parent_id=code.parent_id,
+                name=code.name,
+                color=code.color,
+                references=references,
+                documents=documents,
+                characters=characters,
+            )
+        )
+    return out
+
+
+class CoverageIn(Scope):
+    code_id: int
+    include_subcodes: bool = True
+
+
+class FileCoverage(BaseModel):
+    document_id: int
+    document_name: str
+    references: int
+    characters: int
+    length: int
+    coverage: float
+
+
+@router.post("/projects/{project_id}/queries/code-coverage", response_model=list[FileCoverage])
+def code_coverage(project_id: int, body: CoverageIn, session: SessionDep) -> list[FileCoverage]:
+    """For one code, the share of each in-scope file's text that is coded at it."""
+    _project_or_404(session, project_id)
+    ids = _code_ids(session, project_id, [body.code_id], include_subcodes=body.include_subcodes)
+    coded = _coded_spans(session, ids)
+    out = []
+    for doc, scope_spans in _scoped_text(session, project_id, body):
+        found = intersect(scope_spans, coded.get(doc.id, []))
+        length = covered(scope_spans)
+        characters = covered(found)
+        out.append(
+            FileCoverage(
+                document_id=doc.id,
+                document_name=doc.name,
+                references=len(found),
+                characters=characters,
+                length=length,
+                coverage=round(100 * characters / length, 2) if length else 0.0,
+            )
+        )
+    return out

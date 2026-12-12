@@ -500,7 +500,39 @@ export interface ComparisonInput extends QueryScope {
   code_ids: number[];
 }
 
+export interface CodeSummary {
+  id: number;
+  parent_id: number | null;
+  name: string;
+  color: string;
+  references: number;
+  documents: number;
+  characters: number;
+}
+
+export interface FileCoverage {
+  document_id: number;
+  document_name: string;
+  references: number;
+  characters: number;
+  length: number;
+  coverage: number;
+}
+
 export const queriesApi = {
+  codeSummary: (projectId: number, input: QueryScope & { include_subcodes: boolean }) =>
+    request<CodeSummary[]>(`/projects/${projectId}/queries/code-summary`, {
+      method: "POST",
+      body: json(input),
+    }),
+  codeCoverage: (
+    projectId: number,
+    input: QueryScope & { code_id: number; include_subcodes: boolean },
+  ) =>
+    request<FileCoverage[]>(`/projects/${projectId}/queries/code-coverage`, {
+      method: "POST",
+      body: json(input),
+    }),
   coders: (projectId: number) => request<Coder[]>(`/projects/${projectId}/coders`),
   comparison: (projectId: number, input: ComparisonInput) =>
     request<ComparisonResult>(`/projects/${projectId}/queries/coding-comparison`, {

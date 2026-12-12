@@ -1,7 +1,6 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import {
   Case,
-  casesApi,
   Classification,
   Code,
   codesApi,
@@ -9,13 +8,12 @@ import {
   CodingQueryResult,
   ItemSet,
   queriesApi,
-  setsApi,
   WordCount,
   WordFrequencyResult,
 } from "./api";
 import ComparisonPanel from "./ComparisonPanel";
 import MatrixPanel from "./MatrixPanel";
-import { EMPTY_SCOPE, ScopeFields, ScopeState, toScope } from "./QueryScope";
+import { EMPTY_SCOPE, ScopeFields, ScopeState, toScope, useScopeData } from "./QueryScope";
 import { flattenTree } from "./text";
 
 type Tab = "words" | "coding" | "matrix" | "compare";
@@ -39,31 +37,7 @@ export default function QueriesView({
   onOpenDocument: (id: number) => void;
 }) {
   const [tab, setTab] = useState<Tab>("words");
-  const [sets, setSets] = useState<ItemSet[]>([]);
-  const [cases, setCases] = useState<Case[]>([]);
-  const [classifications, setClassifications] = useState<Classification[]>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let current = true;
-    Promise.all([
-      setsApi.list(projectId),
-      casesApi.list(projectId),
-      casesApi.classifications(projectId),
-    ])
-      .then(([s, c, k]) => {
-        if (!current) return;
-        setSets(s.filter((x) => x.members.some((m) => m.type === "document")));
-        setCases(c);
-        setClassifications(k);
-      })
-      .catch((e: Error) => current && setError(e.message));
-    return () => {
-      current = false;
-    };
-  }, [projectId]);
-
-  const scopeProps = { sets, cases, classifications };
+  const { scopeProps, error } = useScopeData(projectId);
 
   return (
     <section className="queries" aria-label="Queries">
