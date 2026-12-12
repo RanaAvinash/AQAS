@@ -4,7 +4,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import cases, codes, documents, health, memos, organize, projects, references
+from app.api import (
+    cases,
+    codes,
+    documents,
+    health,
+    memos,
+    organize,
+    projects,
+    queries,
+    references,
+)
 from app.config import Settings, get_settings
 from app.db import Database
 
@@ -37,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(cases.router, prefix="/api")
     app.include_router(memos.router, prefix="/api")
     app.include_router(organize.router, prefix="/api")
+    app.include_router(queries.router, prefix="/api")
     return app
 
 

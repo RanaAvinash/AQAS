@@ -112,3 +112,29 @@ button.icon { border: 0; background: none; color: #8a94a3; cursor: pointer; padd
 .stripe-bar { position: absolute; left: 4px; width: 5px; border-radius: 2px; }
 .stripe-label { position: absolute; left: 11px; writing-mode: vertical-rl; font-size: 11px; font-weight: 600; white-space: nowrap; }
 .stripes-toggle { margin-bottom: 4px; }
+
+/* Queries */
+.queries { max-width: 960px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid #dde1e7; margin-bottom: 16px; }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; cursor: pointer; font: inherit; color: #5b6573; }
+.tabs button[aria-selected="true"] { color: #1f2a37; border-bottom-color: #24578f; font-weight: 600; }
+.query-form { display: block; }
+.query-form > button[type="submit"] { margin-bottom: 4px; }
+.query-form fieldset { border: 1px solid #e4e7ec; border-radius: 6px; padding: 10px 14px; margin: 0 0 12px; }
+.query-form legend { font-size: 13px; font-weight: 600; color: #3a4350; padding: 0 4px; }
+.query-scope, .query-options { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-start; }
+.query-scope label, .query-options label:not(.check) { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #3a4350; }
+.query-scope label input { margin-top: 4px; }
+.query-options input[type="number"] { width: 80px; }
+.query-codes table { border-collapse: collapse; font-size: 14px; margin-bottom: 8px; }
+.query-codes td { padding: 3px 6px; border-bottom: 1px solid #f0f2f5; }
+.query-results { margin-top: 16px; }
+.word-cloud { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 16px; border: 1px solid #e4e7ec; border-radius: 6px; margin-bottom: 16px; color: #24578f; line-height: 1.2; }
+.word-table { border-collapse: collapse; font-size: 14px; }
+.word-table th, .word-table td { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid #e4e7ec; }
+.word-table td:not(:first-child), .word-table th:not(:first-child) { text-align: right; }
+.passages { list-style: none; padding: 0; }
+.passages li { padding: 8px 0; border-bottom: 1px solid #e4e7ec; font-size: 14px; }
+.passages blockquote { margin: 4px 0 0; padding-left: 12px; border-left: 3px solid #dde1e7; white-space: pre-wrap; }
+.save-results { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+.save-results input { width: 260px; }
