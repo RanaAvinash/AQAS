@@ -94,3 +94,32 @@ def difference(a: Iterable[Span], b: Iterable[Span]) -> list[Span]:
         if pos < end:
             out.append((pos, end))
     return out
+
+
+def covered(spans: Iterable[Span]) -> int:
+    """Number of characters covered by ``spans``."""
+    return sum(end - start for start, end in merge_spans(list(spans)))
+
+
+def agreement(a: Iterable[Span], b: Iterable[Span], length: int) -> dict[str, float | int]:
+    """Character-level agreement between two coders' coding of one code in one text."""
+    a, b = merge_spans(list(a)), merge_spans(list(b))
+    both = covered(intersect(a, b))
+    a_only, b_only = covered(a) - both, covered(b) - both
+    return agreement_from_counts(both, a_only, b_only, length - both - a_only - b_only)
+
+
+def agreement_from_counts(both: int, a_only: int, b_only: int, neither: int) -> dict:
+    """Percent agreement and Cohen's kappa from character counts.
+
+    Kappa is 1 when the coders cannot disagree by chance (both coded all or none).
+    """
+    length = both + a_only + b_only + neither
+    counts = dict(both=both, a_only=a_only, b_only=b_only, neither=neither)
+    if length <= 0:
+        return {**counts, "agreement": 100.0, "kappa": 1.0}
+    a_len, b_len = both + a_only, both + b_only
+    observed = (both + neither) / length
+    expected = (a_len * b_len + (length - a_len) * (length - b_len)) / (length * length)
+    kappa = 1.0 if expected >= 1 else (observed - expected) / (1 - expected)
+    return {**counts, "agreement": round(100 * observed, 2), "kappa": round(kappa, 4)}

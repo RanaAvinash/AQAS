@@ -220,19 +220,26 @@ def merge_code(code_id: int, target_id: int, session: SessionDep) -> CodeOut:
             raise HTTPException(status_code=422, detail="Cannot merge a code into its own child")
         node = node.parent
 
-    by_doc: dict[int, list[tuple[int, int]]] = {}
+    # Merged per file and coder, so coding comparison between coders still works.
+    by_doc: dict[tuple[int, str], list[tuple[int, int]]] = {}
     for ref in list(source.references) + list(target.references):
-        by_doc.setdefault(ref.document_id, []).append((ref.start, ref.end))
+        by_doc.setdefault((ref.document_id, ref.created_by), []).append((ref.start, ref.end))
     for ref in list(target.references):
         session.delete(ref)
     for child in list(source.children):
         child.parent_id = target.id
     session.flush()
     session.expire(source, ["children"])
-    for document_id, spans in by_doc.items():
+    for (document_id, coder), spans in by_doc.items():
         for start, end in merge_spans(spans):
             session.add(
-                CodedReference(code_id=target.id, document_id=document_id, start=start, end=end)
+                CodedReference(
+                    code_id=target.id,
+                    document_id=document_id,
+                    start=start,
+                    end=end,
+                    created_by=coder,
+                )
             )
     session.delete(source)
     session.commit()

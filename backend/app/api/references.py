@@ -25,8 +25,17 @@ class _Span(BaseModel):
         return self
 
 
+DEFAULT_CODER = "human"
+
+
 class Range(_Span):
     code_id: int
+    coder: str = Field(default=DEFAULT_CODER, min_length=1, max_length=32)
+
+    @model_validator(mode="after")
+    def _clean_coder(self):
+        self.coder = self.coder.strip() or DEFAULT_CODER
+        return self
 
 
 class CaseRange(_Span):
@@ -76,19 +85,37 @@ def _check_target(session: Session, document: Document, model, target_id: int, e
         raise HTTPException(status_code=422, detail="Range is outside the document text")
 
 
-def _refs(session: Session, model, document_id: int, key: str | None = None, key_id=None):
+def _refs(
+    session: Session,
+    model,
+    document_id: int,
+    key: str | None = None,
+    key_id=None,
+    coder: str | None = None,
+):
     query = select(model).where(model.document_id == document_id)
     if key is not None:
         query = query.where(getattr(model, key) == key_id)
+    if coder is not None:
+        query = query.where(model.created_by == coder)
     return list(session.scalars(query.order_by(model.start)))
 
 
-def _code(session: Session, model, key: str, document_id: int, key_id: int, start: int, end: int):
-    """Add a span at a code or case, merging with overlapping or touching spans."""
-    existing = _refs(session, model, document_id, key, key_id)
+def _code(
+    session: Session,
+    model,
+    key: str,
+    document_id: int,
+    key_id: int,
+    start: int,
+    end: int,
+    coder: str | None = None,
+):
+    """Add a span at a code or case, merging with the same coder's overlapping spans."""
+    existing = _refs(session, model, document_id, key, key_id, coder)
     spans = merge_spans([(r.start, r.end) for r in existing] + [(start, end)])
     if spans != [(r.start, r.end) for r in existing]:
-        extra = {"created_by": "human"} if model is CodedReference else {}
+        extra = {"created_by": coder} if coder is not None else {}
         for ref in existing:
             session.delete(ref)
         for s, e in spans:
@@ -96,9 +123,18 @@ def _code(session: Session, model, key: str, document_id: int, key_id: int, star
         session.commit()
 
 
-def _uncode(session: Session, model, key: str, document_id: int, key_id: int, start: int, end: int):
-    """Remove a span from a code or case, trimming or splitting references."""
-    for ref in _refs(session, model, document_id, key, key_id):
+def _uncode(
+    session: Session,
+    model,
+    key: str,
+    document_id: int,
+    key_id: int,
+    start: int,
+    end: int,
+    coder: str | None = None,
+):
+    """Remove a span from a code or case (one coder's coding), trimming or splitting."""
+    for ref in _refs(session, model, document_id, key, key_id, coder):
         pieces = subtract_span((ref.start, ref.end), (start, end))
         if pieces == [(ref.start, ref.end)]:
             continue
@@ -124,19 +160,37 @@ def list_document_references(document_id: int, session: SessionDep) -> list[Code
     status_code=status.HTTP_201_CREATED,
 )
 def code_range(document_id: int, body: Range, session: SessionDep) -> list[CodedReference]:
-    """Code a range at a code. Overlapping or touching coding at that code is merged."""
+    """Code a range at a code as a coder. That coder's overlapping coding there is merged."""
     document = _document(session, document_id)
     _check_target(session, document, Code, body.code_id, body.end)
-    _code(session, CodedReference, "code_id", document_id, body.code_id, body.start, body.end)
+    _code(
+        session,
+        CodedReference,
+        "code_id",
+        document_id,
+        body.code_id,
+        body.start,
+        body.end,
+        body.coder,
+    )
     return _refs(session, CodedReference, document_id)
 
 
 @router.post("/documents/{document_id}/uncode", response_model=list[ReferenceOut])
 def uncode_range(document_id: int, body: Range, session: SessionDep) -> list[CodedReference]:
-    """Remove coding at a code from a range, trimming or splitting references."""
+    """Remove one coder's coding at a code from a range, trimming or splitting references."""
     document = _document(session, document_id)
     _check_target(session, document, Code, body.code_id, body.end)
-    _uncode(session, CodedReference, "code_id", document_id, body.code_id, body.start, body.end)
+    _uncode(
+        session,
+        CodedReference,
+        "code_id",
+        document_id,
+        body.code_id,
+        body.start,
+        body.end,
+        body.coder,
+    )
     return _refs(session, CodedReference, document_id)
 
 

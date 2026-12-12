@@ -131,6 +131,7 @@ describe("QueriesView", () => {
       code_id: 9,
       start: 5,
       end: 26,
+      coder: "human",
     });
     expect(screen.getByText(/Saved 1 passage to/)).toBeInTheDocument();
   });

@@ -124,17 +124,38 @@ export const codesApi = {
   references: (id: number) => request<CodeReference[]>(`/codes/${id}/references`),
 };
 
+const CODER_KEY = "aqas.coder";
+export const DEFAULT_CODER = "human";
+
+/** The name new coding is recorded under, kept per browser. */
+export function getCoder(): string {
+  try {
+    return localStorage.getItem(CODER_KEY)?.trim() || DEFAULT_CODER;
+  } catch {
+    return DEFAULT_CODER;
+  }
+}
+
+export function setCoder(name: string): void {
+  try {
+    if (name.trim()) localStorage.setItem(CODER_KEY, name.trim().slice(0, 32));
+    else localStorage.removeItem(CODER_KEY);
+  } catch {
+    // Storage can be unavailable (private mode); coding then uses the default name.
+  }
+}
+
 export const codingApi = {
   list: (documentId: number) => request<Reference[]>(`/documents/${documentId}/references`),
   code: (documentId: number, codeId: number, start: number, end: number) =>
     request<Reference[]>(`/documents/${documentId}/code`, {
       method: "POST",
-      body: json({ code_id: codeId, start, end }),
+      body: json({ code_id: codeId, start, end, coder: getCoder() }),
     }),
   uncode: (documentId: number, codeId: number, start: number, end: number) =>
     request<Reference[]>(`/documents/${documentId}/uncode`, {
       method: "POST",
-      body: json({ code_id: codeId, start, end }),
+      body: json({ code_id: codeId, start, end, coder: getCoder() }),
     }),
 };
 
@@ -448,7 +469,44 @@ export interface MatrixResult {
   cells: MatrixCell[][];
 }
 
+export interface Coder {
+  name: string;
+  reference_count: number;
+}
+
+export interface ComparisonRow {
+  code_id: number;
+  code_name: string;
+  /** null on the summary row that pools all files for a code */
+  document_id: number | null;
+  document_name: string | null;
+  both: number;
+  a_only: number;
+  b_only: number;
+  neither: number;
+  agreement: number;
+  kappa: number;
+}
+
+export interface ComparisonResult {
+  coder_a: string;
+  coder_b: string;
+  rows: ComparisonRow[];
+}
+
+export interface ComparisonInput extends QueryScope {
+  coder_a: string;
+  coder_b: string;
+  code_ids: number[];
+}
+
 export const queriesApi = {
+  coders: (projectId: number) => request<Coder[]>(`/projects/${projectId}/coders`),
+  comparison: (projectId: number, input: ComparisonInput) =>
+    request<ComparisonResult>(`/projects/${projectId}/queries/coding-comparison`, {
+      method: "POST",
+      body: json(input),
+    }),
   matrix: (projectId: number, input: MatrixInput) =>
     request<MatrixResult>(`/projects/${projectId}/queries/matrix`, {
       method: "POST",

@@ -13,16 +13,18 @@ import {
   WordCount,
   WordFrequencyResult,
 } from "./api";
+import ComparisonPanel from "./ComparisonPanel";
 import MatrixPanel from "./MatrixPanel";
 import { EMPTY_SCOPE, ScopeFields, ScopeState, toScope } from "./QueryScope";
 import { flattenTree } from "./text";
 
-type Tab = "words" | "coding" | "matrix";
+type Tab = "words" | "coding" | "matrix" | "compare";
 
 const TABS: [Tab, string][] = [
   ["words", "Word frequency"],
   ["coding", "Coding query"],
   ["matrix", "Matrix"],
+  ["compare", "Coding comparison"],
 ];
 
 export default function QueriesView({
@@ -83,6 +85,7 @@ export default function QueriesView({
       {tab === "words" && (
         <WordFrequencyPanel projectId={projectId} codes={codes} {...scopeProps} />
       )}
+      {tab === "compare" && <ComparisonPanel projectId={projectId} codes={codes} {...scopeProps} />}
       {tab === "matrix" && (
         <MatrixPanel
           projectId={projectId}
