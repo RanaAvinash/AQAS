@@ -3,12 +3,28 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import App from "./App";
 import type { Code, Reference } from "./api";
 
-type Doc = { id: number; project_id: number; name: string; kind: string; size_bytes: number; created_at: string; content: string };
+type Doc = {
+  id: number;
+  project_id: number;
+  name: string;
+  kind: string;
+  size_bytes: number;
+  created_at: string;
+  content: string;
+};
 
 function mockFetch() {
   const projects = [{ id: 1, name: "Pilot study", description: "" }];
   const docs: Doc[] = [
-    { id: 10, project_id: 1, name: "interview-1.txt", kind: "txt", size_bytes: 2048, created_at: "", content: "I felt supported." },
+    {
+      id: 10,
+      project_id: 1,
+      name: "interview-1.txt",
+      kind: "txt",
+      size_bytes: 2048,
+      created_at: "",
+      content: "I felt supported.",
+    },
   ];
   const codes: Code[] = [];
   const refs: Reference[] = [];
@@ -24,7 +40,14 @@ function mockFetch() {
       const files = (init!.body as FormData).getAll("files") as File[];
       const imported = files
         .filter((f) => !f.name.endsWith(".png"))
-        .map((f, i) => ({ id: 20 + i, project_id: 1, name: f.name, kind: "pdf", size_bytes: f.size, created_at: "" }));
+        .map((f, i) => ({
+          id: 20 + i,
+          project_id: 1,
+          name: f.name,
+          kind: "pdf",
+          size_bytes: f.size,
+          created_at: "",
+        }));
       const failed = files
         .filter((f) => f.name.endsWith(".png"))
         .map((f) => ({ name: f.name, error: "Unsupported file type." }));
@@ -34,7 +57,16 @@ function mockFetch() {
     if (url === "/api/projects/1/documents") return json(docs.map(({ content: _c, ...d }) => d));
     if (url === "/api/projects/1/codes" && method === "POST") {
       const body = JSON.parse(init!.body as string);
-      const code = { id: 100 + codes.length, project_id: 1, parent_id: body.parent_id ?? null, name: body.name, description: "", color: "#4f7cac", reference_count: 0, document_count: 0 };
+      const code = {
+        id: 100 + codes.length,
+        project_id: 1,
+        parent_id: body.parent_id ?? null,
+        name: body.name,
+        description: "",
+        color: "#4f7cac",
+        reference_count: 0,
+        document_count: 0,
+      };
       codes.push(code);
       return json(code, 201);
     }
@@ -53,10 +85,16 @@ function mockFetch() {
       return json(
         refs
           .filter((r) => r.code_id === id)
-          .map((r) => ({ ...r, document_name: "interview-1.txt", text: docs[0].content.slice(r.start, r.end), created_at: "" })),
+          .map((r) => ({
+            ...r,
+            document_name: "interview-1.txt",
+            text: docs[0].content.slice(r.start, r.end),
+            created_at: "",
+          })),
       );
     }
-    if (url === "/api/documents/10" && method === "DELETE") return new Response(null, { status: 204 });
+    if (url === "/api/documents/10" && method === "DELETE")
+      return new Response(null, { status: 204 });
     if (url === "/api/documents/10") return json(docs[0]);
     return json({ detail: "Not found" }, 404);
   });
@@ -127,7 +165,7 @@ describe("App", () => {
 
     fireEvent.change(screen.getByLabelText("New code name"), { target: { value: "Support" } });
     fireEvent.click(screen.getByText("Code at new"));
-    const mark = await screen.findByTitle("Support");
+    const mark = (await screen.findAllByTitle("Support")).find((el) => el.tagName === "MARK")!;
     expect(mark.textContent).toBe("supported");
     expect(screen.getByText("Support (1)")).toBeInTheDocument();
 

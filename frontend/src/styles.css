@@ -40,7 +40,7 @@ button.link:hover { text-decoration: underline; }
 .file-list th, .file-list td { text-align: left; padding: 6px 4px; border-bottom: 1px solid #e4e7ec; }
 .file-list tr.selected { background: #eef3fa; }
 .viewer { background: #fff; border: 1px solid #dde1e7; border-radius: 8px; padding: 16px 24px; }
-.document-text { white-space: pre-wrap; line-height: 1.6; max-height: calc(100vh - 200px); overflow: auto; }
+.document-text { white-space: pre-wrap; line-height: 1.6; }
 .coding-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0 12px; border-bottom: 1px solid #e4e7ec; margin-bottom: 12px; }
 .coding-bar input { min-width: 140px; }
 .selection-info { font-size: 13px; color: #5b6573; min-width: 170px; }
@@ -106,3 +106,9 @@ button.icon { border: 0; background: none; color: #8a94a3; cursor: pointer; padd
 .sets { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 24px; align-items: start; }
 .set-members { list-style: none; padding: 0; }
 .set-members li { padding: 6px 0; border-bottom: 1px solid #e4e7ec; }
+.document-scroll { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; position: relative; max-height: calc(100vh - 220px); overflow: auto; }
+.stripes { position: relative; border-left: 1px solid #e4e7ec; min-height: 100%; }
+.stripe-lane { position: absolute; top: 0; bottom: 0; width: 22px; }
+.stripe-bar { position: absolute; left: 4px; width: 5px; border-radius: 2px; }
+.stripe-label { position: absolute; left: 11px; writing-mode: vertical-rl; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.stripes-toggle { margin-bottom: 4px; }

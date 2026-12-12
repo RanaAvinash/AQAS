@@ -75,6 +75,8 @@ class CaseOut(BaseModel):
     # attribute id (as a string key) -> stored value
     values: dict[str, str]
     document_ids: list[int]
+    # Passages coded at this case (see /cases/{id}/references).
+    passage_count: int = 0
 
 
 class FromDocuments(BaseModel):
@@ -136,6 +138,7 @@ def _case_out(case: Case) -> CaseOut:
         classification_id=case.classification_id,
         values={str(v.attribute_id): v.value for v in case.values},
         document_ids=[d.id for d in case.documents],
+        passage_count=len(case.references),
     )
 
 
@@ -263,7 +266,11 @@ def _cases_query(project_id: int):
     return (
         select(Case)
         .where(Case.project_id == project_id)
-        .options(selectinload(Case.values), selectinload(Case.documents))
+        .options(
+            selectinload(Case.values),
+            selectinload(Case.documents),
+            selectinload(Case.references),
+        )
         .order_by(Case.name)
     )
 

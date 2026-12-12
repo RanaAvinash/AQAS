@@ -161,6 +161,15 @@ export interface Case {
   /** attribute id -> value */
   values: Record<string, string>;
   document_ids: number[];
+  passage_count: number;
+}
+
+export interface CaseReference {
+  id: number;
+  case_id: number;
+  document_id: number;
+  start: number;
+  end: number;
 }
 
 export interface CaseImportSummary {
@@ -342,4 +351,23 @@ export const linksApi = {
       body: json(input),
     }),
   remove: (id: number) => request<void>(`/links/${id}`, { method: "DELETE" }),
+};
+
+export const caseCodingApi = {
+  list: (documentId: number) =>
+    request<CaseReference[]>(`/documents/${documentId}/case-references`),
+  code: (documentId: number, caseId: number, start: number, end: number) =>
+    request<CaseReference[]>(`/documents/${documentId}/case-code`, {
+      method: "POST",
+      body: json({ case_id: caseId, start, end }),
+    }),
+  uncode: (documentId: number, caseId: number, start: number, end: number) =>
+    request<CaseReference[]>(`/documents/${documentId}/case-uncode`, {
+      method: "POST",
+      body: json({ case_id: caseId, start, end }),
+    }),
+  passages: (caseId: number) =>
+    request<(CaseReference & { document_name: string; text: string })[]>(
+      `/cases/${caseId}/references`,
+    ),
 };
