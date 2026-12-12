@@ -138,3 +138,17 @@ button.icon { border: 0; background: none; color: #8a94a3; cursor: pointer; padd
 .passages blockquote { margin: 4px 0 0; padding-left: 12px; border-left: 3px solid #dde1e7; white-space: pre-wrap; }
 .save-results { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
 .save-results input { width: 260px; }
+.matrix-setup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.matrix-setup fieldset { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.check-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; width: 100%; }
+.check-list .check { color: #1f2a37; font-size: 14px; }
+.query-form > .check { margin-bottom: 12px; }
+.matrix-toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+.matrix-toolbar label { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.matrix { border-collapse: collapse; font-size: 14px; }
+.matrix th { text-align: left; padding: 6px 10px; font-weight: 600; border-bottom: 1px solid #dde1e7; }
+.matrix thead th { vertical-align: bottom; white-space: nowrap; }
+.matrix td { padding: 2px; }
+.matrix td button { width: 100%; min-width: 72px; padding: 8px 10px; border: 0; border-radius: 3px; font: inherit; text-align: right; cursor: pointer; font-variant-numeric: tabular-nums; }
+.matrix td button:hover, .matrix td button:focus-visible { outline: 2px solid #f2a93b; }
+.matrix-cell-passages { margin-top: 20px; }
