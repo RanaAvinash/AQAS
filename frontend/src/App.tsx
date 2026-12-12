@@ -4,7 +4,7 @@ import ProjectList from "./ProjectList";
 import ProjectView, { Section } from "./ProjectView";
 
 const SECTIONS = ["Files", "Codes", "Cases", "Memos", "Sets", "Queries"] as const;
-const READY: ReadonlySet<string> = new Set(["Files", "Codes", "Cases", "Memos", "Sets"]);
+const READY: ReadonlySet<string> = new Set(SECTIONS);
 
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
@@ -61,7 +61,7 @@ export default function App() {
             type="button"
             disabled={!project || !READY.has(s)}
             aria-current={project && s === section ? "page" : undefined}
-            title={READY.has(s) ? undefined : "Coming in Phase 1"}
+            title={READY.has(s) ? undefined : "Coming soon"}
             onClick={() => setSection(s as Section)}
           >
             {s}

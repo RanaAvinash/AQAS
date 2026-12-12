@@ -4,10 +4,11 @@ import CasesView from "./CasesView";
 import CodesView from "./CodesView";
 import FilesView from "./FilesView";
 import MemosView from "./MemosView";
+import QueriesView from "./QueriesView";
 import SearchView, { SearchTarget } from "./SearchView";
 import SetsView from "./SetsView";
 
-export type Section = "Files" | "Codes" | "Cases" | "Memos" | "Sets" | "Search";
+export type Section = "Files" | "Codes" | "Cases" | "Memos" | "Sets" | "Queries" | "Search";
 
 export default function ProjectView({
   project,
@@ -94,6 +95,17 @@ export default function ProjectView({
         <CasesView projectId={project.id} onOpenMemo={openLinkedMemo} openCaseId={openCaseId} />
       )}
       {section === "Sets" && <SetsView projectId={project.id} />}
+      {section === "Queries" && (
+        <QueriesView
+          projectId={project.id}
+          codes={codes}
+          onCodesChanged={refreshCodes}
+          onOpenDocument={(id) => {
+            setOpenDocumentId(id);
+            onSection("Files");
+          }}
+        />
+      )}
       {section === "Search" && searchQuery && (
         <SearchView projectId={project.id} query={searchQuery} onOpen={openSearchTarget} />
       )}

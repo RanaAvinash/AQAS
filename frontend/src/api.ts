@@ -371,3 +371,69 @@ export const caseCodingApi = {
       `/cases/${caseId}/references`,
     ),
 };
+
+/** Which text a query looks at. Leave a field out for no limit. */
+export interface QueryScope {
+  document_ids?: number[];
+  set_id?: number;
+  case_ids?: number[];
+  attribute_id?: number;
+  attribute_value?: string;
+}
+
+export interface WordFrequencyInput extends QueryScope {
+  code_id?: number;
+  min_length?: number;
+  limit?: number;
+  exclude_stop_words?: boolean;
+  extra_stop_words?: string[];
+}
+
+export interface WordCount {
+  word: string;
+  count: number;
+  percentage: number;
+  document_count: number;
+}
+
+export interface WordFrequencyResult {
+  total_words: number;
+  document_count: number;
+  words: WordCount[];
+}
+
+export interface CodingQueryInput extends QueryScope {
+  all_of: number[];
+  any_of: number[];
+  none_of: number[];
+  include_subcodes: boolean;
+}
+
+export interface Passage {
+  document_id: number;
+  document_name: string;
+  start: number;
+  end: number;
+  text: string;
+  truncated: boolean;
+}
+
+export interface CodingQueryResult {
+  passage_count: number;
+  document_count: number;
+  character_count: number;
+  passages: Passage[];
+}
+
+export const queriesApi = {
+  wordFrequency: (projectId: number, input: WordFrequencyInput) =>
+    request<WordFrequencyResult>(`/projects/${projectId}/queries/word-frequency`, {
+      method: "POST",
+      body: json(input),
+    }),
+  coding: (projectId: number, input: CodingQueryInput) =>
+    request<CodingQueryResult>(`/projects/${projectId}/queries/coding`, {
+      method: "POST",
+      body: json(input),
+    }),
+};
