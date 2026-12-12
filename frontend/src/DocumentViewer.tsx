@@ -6,7 +6,10 @@ import {
   codesApi,
   codingApi,
   DocumentFull,
+  DocumentSummary,
+  linksApi,
   Reference,
+  SeeAlsoLink,
 } from "./api";
 import CodePicker from "./CodePicker";
 import { segment, utf16ToCodePoint } from "./text";
@@ -45,12 +48,19 @@ export default function DocumentViewer({
   codes,
   onCodesChanged,
   onOpenMemo,
+  documents = [],
+  onOpenDocument,
 }: {
   doc: DocumentFull;
   codes: Code[];
   onCodesChanged: () => void;
   onOpenMemo?: () => void;
+  documents?: DocumentSummary[];
+  onOpenDocument?: (id: number) => void;
 }) {
+  const [links, setLinks] = useState<SeeAlsoLink[]>([]);
+  const [linkTarget, setLinkTarget] = useState<number | null>(null);
+  const [linking, setLinking] = useState(false);
   const [refs, setRefs] = useState<Reference[]>([]);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
@@ -70,6 +80,11 @@ export default function DocumentViewer({
     annotationsApi
       .forDocument(doc.id)
       .then(setAnnotations)
+      .catch((e: Error) => setError(e.message));
+    setLinking(false);
+    linksApi
+      .forDocument(doc.id)
+      .then(setLinks)
       .catch((e: Error) => setError(e.message));
   }, [doc.id]);
 
@@ -128,6 +143,34 @@ export default function DocumentViewer({
     }
   }
 
+  async function saveLink() {
+    if (!selection || linkTarget === null) return;
+    try {
+      const link = await linksApi.create(doc.id, {
+        start: selection.start,
+        end: selection.end,
+        target_document_id: linkTarget,
+      });
+      setLinks((prev) => [...prev, link]);
+      setLinking(false);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  async function removeLink(id: number) {
+    try {
+      await linksApi.remove(id);
+      setLinks((prev) => prev.filter((l) => l.id !== id));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  const passage = (start: number, end: number) =>
+    Array.from(doc.content).slice(start, end).join("");
+
   async function removeNote(id: number) {
     try {
       await annotationsApi.remove(id);
@@ -181,7 +224,37 @@ export default function DocumentViewer({
         <button type="button" disabled={!selection} onClick={() => setNoteDraft("")}>
           Annotate
         </button>
+        {onOpenDocument && (
+          <button type="button" disabled={!selection} onClick={() => setLinking(true)}>
+            See also…
+          </button>
+        )}
       </div>
+      {linking && selection && (
+        <div className="note-form">
+          <p className="hint">Link “{selection.text.slice(0, 80)}” to another file</p>
+          <select
+            aria-label="Link target"
+            value={linkTarget ?? ""}
+            onChange={(e) => setLinkTarget(e.target.value ? Number(e.target.value) : null)}
+          >
+            <option value="">Choose a file…</option>
+            {documents
+              .filter((d) => d.id !== doc.id)
+              .map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+          </select>
+          <button type="button" disabled={linkTarget === null} onClick={saveLink}>
+            Save link
+          </button>
+          <button type="button" onClick={() => setLinking(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
       {noteDraft !== null && selection && (
         <div className="note-form">
           <p className="hint">Annotation on “{selection.text.slice(0, 80)}”</p>
@@ -240,6 +313,47 @@ export default function DocumentViewer({
           );
         })}
       </div>
+      {links.length > 0 && (
+        <section className="annotations" aria-label="See also">
+          <h3>See also ({links.length})</h3>
+          <ul>
+            {links.map((l) =>
+              l.direction === "outgoing" ? (
+                <li key={l.id}>
+                  “{passage(l.start, l.end)}” →{" "}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => onOpenDocument?.(l.target_document_id)}
+                  >
+                    {l.target_document_name}
+                  </button>
+                  {l.target_text && <span className="hint"> “{l.target_text}”</span>}
+                  <button
+                    type="button"
+                    className="icon"
+                    aria-label={`Delete link to ${l.target_document_name}`}
+                    onClick={() => removeLink(l.id)}
+                  >
+                    Delete
+                  </button>
+                </li>
+              ) : (
+                <li key={l.id}>
+                  Linked from{" "}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => onOpenDocument?.(l.document_id)}
+                  >
+                    {l.source_document_name}
+                  </button>
+                </li>
+              ),
+            )}
+          </ul>
+        </section>
+      )}
       {annotations.length > 0 && (
         <section className="annotations" aria-label="Annotations">
           <h3>Annotations ({annotations.length})</h3>

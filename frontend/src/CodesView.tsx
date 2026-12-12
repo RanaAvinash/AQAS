@@ -11,14 +11,16 @@ export default function CodesView({
   onChanged,
   onOpenDocument,
   onOpenMemo,
+  openCodeId,
 }: {
+  openCodeId?: number | null;
   projectId: number;
   codes: Code[];
   onChanged: () => void;
   onOpenDocument: (documentId: number) => void;
   onOpenMemo: (type: LinkType, id: number, name: string) => void;
 }) {
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(openCodeId ?? null);
   const [refs, setRefs] = useState<CodeReference[]>([]);
   const [newName, setNewName] = useState("");
   const [asChild, setAsChild] = useState(false);

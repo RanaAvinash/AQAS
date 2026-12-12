@@ -40,6 +40,9 @@ class Project(Base):
     memos: Mapped[list["Memo"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
+    sets: Mapped[list["ItemSet"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
     cases: Mapped[list["Case"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
@@ -70,6 +73,19 @@ class Document(Base):
         back_populates="document", cascade="all, delete-orphan"
     )
     memo: Mapped["Memo | None"] = relationship(back_populates="document")
+    set_memberships: Mapped[list["SetMember"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan"
+    )
+    links: Mapped[list["SeeAlsoLink"]] = relationship(
+        back_populates="document",
+        cascade="all, delete-orphan",
+        foreign_keys="SeeAlsoLink.document_id",
+    )
+    incoming_links: Mapped[list["SeeAlsoLink"]] = relationship(
+        back_populates="target",
+        cascade="all, delete-orphan",
+        foreign_keys="SeeAlsoLink.target_document_id",
+    )
 
 
 class Code(Base):
@@ -98,6 +114,9 @@ class Code(Base):
         back_populates="code", cascade="all, delete-orphan"
     )
     memo: Mapped["Memo | None"] = relationship(back_populates="code")
+    set_memberships: Mapped[list["SetMember"]] = relationship(
+        back_populates="code", cascade="all, delete-orphan"
+    )
 
 
 class CodedReference(Base):
@@ -191,6 +210,9 @@ class Case(Base):
         secondary=case_documents, back_populates="cases", order_by="Document.name"
     )
     memo: Mapped["Memo | None"] = relationship(back_populates="case")
+    set_memberships: Mapped[list["SetMember"]] = relationship(
+        back_populates="case", cascade="all, delete-orphan"
+    )
 
 
 class AttributeValue(Base):
@@ -255,3 +277,77 @@ class Annotation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     document: Mapped[Document] = relationship(back_populates="annotations")
+
+
+class ItemSet(Base):
+    """A named, hand-picked group of files, codes and cases (a static set).
+
+    Sets let researchers scope later queries to, say, "Night-shift interviews"."""
+
+    __tablename__ = "sets"
+    __table_args__ = (UniqueConstraint("project_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+
+    project: Mapped[Project] = relationship(back_populates="sets")
+    members: Mapped[list["SetMember"]] = relationship(
+        back_populates="item_set", cascade="all, delete-orphan"
+    )
+
+
+class SetMember(Base):
+    """One item in a set; exactly one of document_id, code_id, case_id is set."""
+
+    __tablename__ = "set_members"
+    __table_args__ = (
+        UniqueConstraint("set_id", "document_id"),
+        UniqueConstraint("set_id", "code_id"),
+        UniqueConstraint("set_id", "case_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    set_id: Mapped[int] = mapped_column(ForeignKey("sets.id", ondelete="CASCADE"), index=True)
+    document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), default=None
+    )
+    code_id: Mapped[int | None] = mapped_column(
+        ForeignKey("codes.id", ondelete="CASCADE"), default=None
+    )
+    case_id: Mapped[int | None] = mapped_column(
+        ForeignKey("cases.id", ondelete="CASCADE"), default=None
+    )
+
+    item_set: Mapped[ItemSet] = relationship(back_populates="members")
+    document: Mapped[Document | None] = relationship(back_populates="set_memberships")
+    code: Mapped[Code | None] = relationship(back_populates="set_memberships")
+    case: Mapped[Case | None] = relationship(back_populates="set_memberships")
+
+
+class SeeAlsoLink(Base):
+    """A link from a passage in one file to another file, or to a passage in it."""
+
+    __tablename__ = "see_also_links"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    start: Mapped[int] = mapped_column(Integer)
+    end: Mapped[int] = mapped_column(Integer)
+    target_document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    target_start: Mapped[int | None] = mapped_column(Integer, default=None)
+    target_end: Mapped[int | None] = mapped_column(Integer, default=None)
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    document: Mapped[Document] = relationship(back_populates="links", foreign_keys=[document_id])
+    target: Mapped[Document] = relationship(
+        back_populates="incoming_links", foreign_keys=[target_document_id]
+    )
