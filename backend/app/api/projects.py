@@ -1,21 +1,11 @@
-from collections.abc import Iterator
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 
+from app.api.deps import SessionDep
 from app.models import Project
 
 router = APIRouter(prefix="/projects", tags=["projects"])
-
-
-def get_session(request: Request) -> Iterator[Session]:
-    yield from request.app.state.db.session()
-
-
-SessionDep = Annotated[Session, Depends(get_session)]
 
 
 class ProjectCreate(BaseModel):

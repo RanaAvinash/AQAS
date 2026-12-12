@@ -27,3 +27,17 @@ form { display: flex; gap: 8px; align-items: center; }
 input { padding: 6px 8px; min-width: 260px; }
 .error { color: #b3261e; }
 .projects { padding-left: 20px; }
+.brand { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
+.crumb { opacity: 0.85; }
+.sidebar button[aria-current="page"] { background: #e3e9f2; font-weight: 600; }
+button.link { background: none; border: 0; padding: 0; color: #24578f; cursor: pointer; font: inherit; text-align: left; }
+button.link:hover { text-decoration: underline; }
+.button { display: inline-block; padding: 6px 12px; background: #24364f; color: #fff; border-radius: 6px; cursor: pointer; font-size: 14px; }
+.files { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 24px; align-items: start; }
+.file-list-header { display: flex; align-items: center; justify-content: space-between; }
+.hint { color: #5b6573; font-size: 13px; margin-top: 0; }
+.file-list table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.file-list th, .file-list td { text-align: left; padding: 6px 4px; border-bottom: 1px solid #e4e7ec; }
+.file-list tr.selected { background: #eef3fa; }
+.viewer { background: #fff; border: 1px solid #dde1e7; border-radius: 8px; padding: 16px 24px; }
+.document-text { white-space: pre-wrap; line-height: 1.6; max-height: calc(100vh - 200px); overflow: auto; }
