@@ -18,6 +18,9 @@ services:
       AQAS_DATABASE_URL: postgresql+psycopg://aqas:aqas@db:5432/aqas
       AQAS_AI_ENABLED: ${AQAS_AI_ENABLED:-false}
       AQAS_ANTHROPIC_API_KEY: ${AQAS_ANTHROPIC_API_KEY:-}
+      AQAS_STORAGE_DIR: /data/storage
+    volumes:
+      - file-storage:/data/storage
     depends_on:
       db:
         condition: service_healthy
@@ -31,3 +34,4 @@ services:
 
 volumes:
   db-data:
+  file-storage:

@@ -44,6 +44,8 @@ The backend reads `AQAS_`-prefixed environment variables (see `.env.example`):
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `AQAS_DATABASE_URL` | `sqlite:///./aqas.db` | SQLite for single-user installs, or a `postgresql+psycopg://` URL |
+| `AQAS_STORAGE_DIR` | `./storage` | Where original uploaded files are kept |
+| `AQAS_MAX_UPLOAD_MB` | `50` | Largest file accepted for import |
 | `AQAS_AI_ENABLED` | `false` | AI features run only when this is `true` and a key is set |
 | `AQAS_ANTHROPIC_API_KEY` | empty | API key for AI features |
 

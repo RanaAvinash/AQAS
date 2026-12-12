@@ -1,36 +1,28 @@
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { api, Health, Project } from "./api";
+import FilesView from "./FilesView";
+import ProjectList from "./ProjectList";
 
 const SECTIONS = ["Files", "Codes", "Cases", "Memos", "Queries"] as const;
+const READY: ReadonlySet<string> = new Set(["Files"]);
 
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [project, setProject] = useState<Project | null>(null);
 
   useEffect(() => {
     api.health().then(setHealth).catch(() => setHealth(null));
-    api.listProjects().then(setProjects).catch((e: Error) => setError(e.message));
   }, []);
-
-  async function onCreate(e: FormEvent) {
-    e.preventDefault();
-    if (!name.trim()) return;
-    try {
-      const project = await api.createProject(name.trim());
-      setProjects((prev) => [project, ...prev]);
-      setName("");
-      setError(null);
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  }
 
   return (
     <div className="shell">
       <header className="topbar">
-        <strong>AQAS</strong>
+        <span>
+          <button type="button" className="brand" onClick={() => setProject(null)}>
+            AQAS
+          </button>
+          {project && <span className="crumb"> / {project.name}</span>}
+        </span>
         <span className="status" role="status">
           {health ? `API ${health.status} · v${health.version}` : "API offline"}
           {health && (health.ai_available ? " · AI on" : " · AI off")}
@@ -38,31 +30,24 @@ export default function App() {
       </header>
       <nav className="sidebar" aria-label="Project sections">
         {SECTIONS.map((s) => (
-          <button key={s} type="button" disabled title="Coming in Phase 1">
+          <button
+            key={s}
+            type="button"
+            disabled={!project || !READY.has(s)}
+            aria-current={project && s === "Files" ? "page" : undefined}
+            title={READY.has(s) ? undefined : "Coming in Phase 1"}
+          >
             {s}
           </button>
         ))}
       </nav>
-      <main className="content">
-        <h1>Projects</h1>
-        <form onSubmit={onCreate}>
-          <label htmlFor="project-name">New project</label>
-          <input
-            id="project-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Nurse interviews 2026"
-          />
-          <button type="submit">Create</button>
-        </form>
-        {error && <p className="error">{error}</p>}
-        <ul className="projects">
-          {projects.map((p) => (
-            <li key={p.id}>{p.name}</li>
-          ))}
-        </ul>
-        {projects.length === 0 && !error && <p>No projects yet.</p>}
-      </main>
+      {project ? (
+        <main className="content">
+          <FilesView projectId={project.id} />
+        </main>
+      ) : (
+        <ProjectList onOpen={setProject} />
+      )}
     </div>
   );
 }
