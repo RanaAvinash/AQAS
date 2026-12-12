@@ -175,3 +175,85 @@ def test_word_frequency_within_code_and_case(client, project):
     assert {w["word"] for w in out["words"]} == {"night", "shifts", "hard", "pay", "low", "day"}
     out = _freq(client, project, case_ids=[project["cases"]["Ben"]], extra_stop_words=["ben"])
     assert [w["word"] for w in out["words"]][:1] == ["shifts"]
+
+
+def _matrix(client, project, **body):
+    return client.post(f"/api/projects/{project['id']}/queries/matrix", json=body)
+
+
+def _grid(res, metric="references"):
+    assert res.status_code == 200, res.text
+    return [[cell[metric] for cell in row] for row in res.json()["cells"]]
+
+
+def test_matrix_codes_by_codes(client, project):
+    c = project["codes"]
+    res = _matrix(
+        client,
+        project,
+        rows=[c["hours"], c["pay"]],
+        column_kind="codes",
+        column_ids=[c["negative"], c["work"]],
+    )
+    out = res.json()
+    assert [r["label"] for r in out["rows"]] == ["Hours", "Pay"]
+    assert [col["label"] for col in out["columns"]] == ["Negative", "Working conditions"]
+    assert _grid(res) == [[1, 2], [1, 1]]
+    assert _grid(res, "characters")[0][0] == len("Night shifts are hard")
+
+
+def test_matrix_codes_by_cases_and_attribute(client, project):
+    c, cases = project["codes"], project["cases"]
+    res = _matrix(
+        client,
+        project,
+        rows=[c["hours"], c["negative"]],
+        column_kind="cases",
+        column_ids=[cases["Ana"], cases["Ben"]],
+    )
+    assert [col["label"] for col in res.json()["columns"]] == ["Ana", "Ben"]
+    assert _grid(res) == [[1, 1], [2, 0]]
+
+    res = _matrix(
+        client,
+        project,
+        rows=[c["hours"]],
+        column_kind="attribute",
+        column_attribute_id=project["attr"],
+    )
+    assert [(col["label"], col["value"]) for col in res.json()["columns"]] == [
+        ("Day", "Day"),
+        ("Night", "Night"),
+    ]
+    assert _grid(res) == [[1, 1]]
+
+
+def test_matrix_respects_scope_and_subcodes(client, project):
+    c, cases = project["codes"], project["cases"]
+    res = _matrix(
+        client,
+        project,
+        rows=[c["work"]],
+        column_kind="codes",
+        column_ids=[c["negative"]],
+        include_subcodes=False,
+    )
+    assert _grid(res) == [[0]]
+    res = _matrix(
+        client,
+        project,
+        rows=[c["work"]],
+        column_kind="codes",
+        column_ids=[c["work"]],
+        case_ids=[cases["Ben"]],
+    )
+    assert _grid(res) == [[1]]
+
+
+def test_matrix_validation(client, project):
+    c = project["codes"]
+    assert _matrix(client, project, rows=[], column_kind="codes", column_ids=[1]).status_code == 422
+    assert _matrix(client, project, rows=[c["pay"]], column_kind="codes").status_code == 422
+    assert _matrix(client, project, rows=[c["pay"]], column_kind="attribute").status_code == 422
+    res = _matrix(client, project, rows=[c["pay"]], column_kind="cases", column_ids=[99999])
+    assert res.status_code == 422

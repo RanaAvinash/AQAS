@@ -1,5 +1,7 @@
 """Word frequency and coding queries."""
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
@@ -54,16 +56,22 @@ def _scoped_text(
     if cases is None:
         return [(doc, [(0, len(doc.content))]) for doc in docs]
 
+    covered = _case_spans(cases, docs)
+    return [(doc, covered[doc.id]) for doc in docs if doc.id in covered]
+
+
+def _case_spans(cases: list[Case], docs: list[Document]) -> dict[int, list[Span]]:
+    """Text covered by any of ``cases`` in ``docs``: whole linked files plus coded passages."""
     whole = {d.id for c in cases for d in c.documents}
     parts: dict[int, list[Span]] = {}
     for case in cases:
         for ref in case.references:
             parts.setdefault(ref.document_id, []).append((ref.start, ref.end))
-    out = []
+    out = {}
     for doc in docs:
         spans = [(0, len(doc.content))] if doc.id in whole else union(parts.get(doc.id, []))
         if spans:
-            out.append((doc, spans))
+            out[doc.id] = spans
     return out
 
 
@@ -251,3 +259,133 @@ def coding_query(project_id: int, body: CodingQueryIn, session: SessionDep) -> C
         character_count=characters,
         passages=passages,
     )
+
+
+# ---------- matrix coding query ----------
+
+
+class MatrixIn(Scope):
+    rows: list[int] = Field(min_length=1, max_length=200)
+    column_kind: Literal["codes", "cases", "attribute"]
+    column_ids: list[int] = []
+    column_attribute_id: int | None = None
+    include_subcodes: bool = True
+
+    @model_validator(mode="after")
+    def _columns(self):
+        if self.column_kind == "attribute":
+            if self.column_attribute_id is None:
+                raise ValueError("Choose the attribute whose values make the columns")
+        elif not self.column_ids:
+            raise ValueError("Choose at least one column")
+        if len(self.column_ids) > 200:
+            raise ValueError("Choose at most 200 columns")
+        return self
+
+
+class MatrixColumn(BaseModel):
+    """A column header. ``id`` is a code or case id; ``value`` an attribute value."""
+
+    label: str
+    id: int | None = None
+    value: str | None = None
+
+
+class MatrixRow(BaseModel):
+    id: int
+    label: str
+
+
+class MatrixCell(BaseModel):
+    references: int
+    documents: int
+    characters: int
+
+
+class MatrixOut(BaseModel):
+    rows: list[MatrixRow]
+    columns: list[MatrixColumn]
+    cells: list[list[MatrixCell]]
+
+
+@router.post("/projects/{project_id}/queries/matrix", response_model=MatrixOut)
+def matrix_query(project_id: int, body: MatrixIn, session: SessionDep) -> MatrixOut:
+    """Cross-tabulate codes against codes, cases or attribute values.
+
+    Each cell is the text coded at the row's code that also falls in the column.
+    """
+    _project_or_404(session, project_id)
+    scoped = _scoped_text(session, project_id, body)
+    docs = [doc for doc, _ in scoped]
+    code_names = {
+        c.id: c.name for c in session.scalars(select(Code).where(Code.project_id == project_id))
+    }
+
+    def code_spans(code_id: int) -> dict[int, list[Span]]:
+        ids = _code_ids(session, project_id, [code_id], include_subcodes=body.include_subcodes)
+        return _coded_spans(session, ids)
+
+    rows = [(MatrixRow(id=i, label=code_names.get(i, "")), code_spans(i)) for i in body.rows]
+
+    columns: list[tuple[MatrixColumn, dict[int, list[Span]]]] = []
+    if body.column_kind == "codes":
+        columns = [
+            (MatrixColumn(id=i, label=code_names.get(i, "")), code_spans(i))
+            for i in body.column_ids
+        ]
+    else:
+        all_cases = list(
+            session.scalars(
+                select(Case)
+                .where(Case.project_id == project_id)
+                .options(selectinload(Case.documents), selectinload(Case.references))
+                .order_by(Case.name)
+            )
+        )
+        if body.column_kind == "cases":
+            by_id = {c.id: c for c in all_cases}
+            if any(i not in by_id for i in body.column_ids):
+                raise HTTPException(status_code=422, detail="Case not found in this project")
+            for i in body.column_ids:
+                case = by_id[i]
+                columns.append((MatrixColumn(id=i, label=case.name), _case_spans([case], docs)))
+        else:
+            attribute = session.get(Attribute, body.column_attribute_id)
+            if attribute is None or attribute.classification.project_id != project_id:
+                raise HTTPException(status_code=422, detail="Attribute not found in this project")
+            groups: dict[str, tuple[str, set[int]]] = {}
+            for v in attribute.values:
+                key = v.value.strip().casefold()
+                label, ids = groups.setdefault(key, (v.value.strip(), set()))
+                ids.add(v.case_id)
+            for key in sorted(groups, key=_natural):
+                label, ids = groups[key]
+                cases = [c for c in all_cases if c.id in ids]
+                columns.append((MatrixColumn(label=label, value=label), _case_spans(cases, docs)))
+
+    cells = []
+    for _, row_spans in rows:
+        line = []
+        for _, col_spans in columns:
+            references = documents = characters = 0
+            for doc, scope_spans in scoped:
+                found = intersect(
+                    intersect(scope_spans, row_spans.get(doc.id, [])), col_spans.get(doc.id, [])
+                )
+                if found:
+                    references += len(found)
+                    documents += 1
+                    characters += sum(e - s for s, e in found)
+            line.append(
+                MatrixCell(references=references, documents=documents, characters=characters)
+            )
+        cells.append(line)
+    return MatrixOut(rows=[r for r, _ in rows], columns=[c for c, _ in columns], cells=cells)
+
+
+def _natural(text: str) -> tuple:
+    """Sort key that puts numbers in numeric order: 2 before 10."""
+    try:
+        return (0, float(text), "")
+    except ValueError:
+        return (1, 0.0, text)

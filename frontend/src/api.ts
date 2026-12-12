@@ -425,7 +425,35 @@ export interface CodingQueryResult {
   passages: Passage[];
 }
 
+export type MatrixColumnKind = "codes" | "cases" | "attribute";
+
+export interface MatrixInput extends QueryScope {
+  rows: number[];
+  column_kind: MatrixColumnKind;
+  column_ids?: number[];
+  column_attribute_id?: number;
+  include_subcodes: boolean;
+}
+
+export interface MatrixCell {
+  references: number;
+  documents: number;
+  characters: number;
+}
+
+export interface MatrixResult {
+  rows: { id: number; label: string }[];
+  /** id is a code or case id; value is an attribute value. */
+  columns: { label: string; id: number | null; value: string | null }[];
+  cells: MatrixCell[][];
+}
+
 export const queriesApi = {
+  matrix: (projectId: number, input: MatrixInput) =>
+    request<MatrixResult>(`/projects/${projectId}/queries/matrix`, {
+      method: "POST",
+      body: json(input),
+    }),
   wordFrequency: (projectId: number, input: WordFrequencyInput) =>
     request<WordFrequencyResult>(`/projects/${projectId}/queries/word-frequency`, {
       method: "POST",
