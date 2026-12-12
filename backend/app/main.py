@@ -1,0 +1,37 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app import __version__
+from app.api import health, projects
+from app.config import Settings, get_settings
+from app.db import Database
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    db = Database(settings.database_url)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        db.create_all()
+        yield
+        db.engine.dispose()
+
+    app = FastAPI(title="AQAS API", version=__version__, lifespan=lifespan)
+    app.state.settings = settings
+    app.state.db = db
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.include_router(health.router, prefix="/api")
+    app.include_router(projects.router, prefix="/api")
+    return app
+
+
+app = create_app()
