@@ -95,3 +95,14 @@ button.icon { border: 0; background: none; color: #8a94a3; cursor: pointer; padd
 .memo-editor .memo-title { width: 100%; box-sizing: border-box; font-size: 18px; font-weight: 600; border: 1px solid transparent; padding: 4px 6px; }
 .memo-editor .memo-title:focus, .memo-editor .memo-title:hover { border-color: #c5ccd6; }
 .memo-editor textarea { width: 100%; box-sizing: border-box; min-height: 320px; font: inherit; line-height: 1.6; padding: 8px; }
+.topbar .search input { width: 280px; padding: 5px 10px; border-radius: 6px; border: 0; font: inherit; font-size: 14px; }
+.search-results h3 { margin-top: 24px; }
+.search-doc { margin-bottom: 16px; }
+.search-doc ul { margin: 6px 0; padding-left: 20px; font-size: 14px; color: #3a4350; }
+.search-doc mark { background: #ffe58a; }
+.search-items { list-style: none; padding: 0; }
+.search-items li { padding: 6px 0; border-bottom: 1px solid #e4e7ec; }
+.tag { display: inline-block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #5b6573; background: #e9edf2; border-radius: 4px; padding: 1px 6px; margin-right: 8px; }
+.sets { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 24px; align-items: start; }
+.set-members { list-style: none; padding: 0; }
+.set-members li { padding: 6px 0; border-bottom: 1px solid #e4e7ec; }

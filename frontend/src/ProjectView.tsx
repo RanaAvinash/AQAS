@@ -4,18 +4,24 @@ import CasesView from "./CasesView";
 import CodesView from "./CodesView";
 import FilesView from "./FilesView";
 import MemosView from "./MemosView";
+import SearchView, { SearchTarget } from "./SearchView";
+import SetsView from "./SetsView";
 
-export type Section = "Files" | "Codes" | "Cases" | "Memos";
+export type Section = "Files" | "Codes" | "Cases" | "Memos" | "Sets" | "Search";
 
 export default function ProjectView({
   project,
   section,
   onSection,
+  searchQuery = "",
 }: {
   project: Project;
   section: Section;
   onSection: (s: Section) => void;
+  searchQuery?: string;
 }) {
+  const [openCodeId, setOpenCodeId] = useState<number | null>(null);
+  const [openCaseId, setOpenCaseId] = useState<number | null>(null);
   const [codes, setCodes] = useState<Code[]>([]);
   const [openDocumentId, setOpenDocumentId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +36,22 @@ export default function ProjectView({
   useEffect(refreshCodes, [refreshCodes]);
 
   const [openMemoId, setOpenMemoId] = useState<number | null>(null);
+
+  const openSearchTarget = (t: SearchTarget) => {
+    if (t.type === "document") {
+      setOpenDocumentId(t.id);
+      onSection("Files");
+    } else if (t.type === "code") {
+      setOpenCodeId(t.id);
+      onSection("Codes");
+    } else if (t.type === "case") {
+      setOpenCaseId(t.id);
+      onSection("Cases");
+    } else {
+      setOpenMemoId(t.id);
+      onSection("Memos");
+    }
+  };
   const openLinkedMemo = useCallback(
     async (type: LinkType, id: number, name: string) => {
       try {
@@ -65,9 +87,16 @@ export default function ProjectView({
             onSection("Files");
           }}
           onOpenMemo={openLinkedMemo}
+          openCodeId={openCodeId}
         />
       )}
-      {section === "Cases" && <CasesView projectId={project.id} onOpenMemo={openLinkedMemo} />}
+      {section === "Cases" && (
+        <CasesView projectId={project.id} onOpenMemo={openLinkedMemo} openCaseId={openCaseId} />
+      )}
+      {section === "Sets" && <SetsView projectId={project.id} />}
+      {section === "Search" && searchQuery && (
+        <SearchView projectId={project.id} query={searchQuery} onOpen={openSearchTarget} />
+      )}
       {section === "Memos" && <MemosView projectId={project.id} openMemoId={openMemoId} />}
     </main>
   );

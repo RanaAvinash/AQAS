@@ -44,7 +44,9 @@ function ValueCell({
 export default function CasesView({
   projectId,
   onOpenMemo,
+  openCaseId,
 }: {
+  openCaseId?: number | null;
   projectId: number;
   onOpenMemo: (type: LinkType, id: number, name: string) => void;
 }) {
@@ -52,7 +54,7 @@ export default function CasesView({
   const [cases, setCases] = useState<Case[]>([]);
   const [docs, setDocs] = useState<DocumentSummary[]>([]);
   const [filter, setFilter] = useState<string>(ALL);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(openCaseId ?? null);
   const [newCase, setNewCase] = useState("");
   const [newClassification, setNewClassification] = useState("");
   const [newAttr, setNewAttr] = useState("");

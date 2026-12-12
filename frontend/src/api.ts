@@ -270,3 +270,76 @@ export const annotationsApi = {
     }),
   remove: (id: number) => request<void>(`/annotations/${id}`, { method: "DELETE" }),
 };
+
+export interface TextHit {
+  start: number;
+  end: number;
+  before: string;
+  match: string;
+  after: string;
+}
+
+export interface SearchResults {
+  query: string;
+  documents: { id: number; name: string; hit_count: number; hits: TextHit[] }[];
+  items: {
+    type: "code" | "case" | "memo" | "annotation";
+    id: number;
+    name: string;
+    snippet: string;
+    document_id: number | null;
+  }[];
+}
+
+export type SetItemType = "document" | "code" | "case";
+
+export interface ItemSet {
+  id: number;
+  name: string;
+  description: string;
+  members: { type: SetItemType; id: number; name: string }[];
+}
+
+export interface SeeAlsoLink {
+  id: number;
+  document_id: number;
+  start: number;
+  end: number;
+  target_document_id: number;
+  target_document_name: string;
+  target_start: number | null;
+  target_end: number | null;
+  target_text: string | null;
+  note: string;
+  direction: "outgoing" | "incoming";
+  source_document_name: string;
+}
+
+export const searchApi = {
+  search: (projectId: number, q: string) =>
+    request<SearchResults>(`/projects/${projectId}/search?q=${encodeURIComponent(q)}`),
+};
+
+export const setsApi = {
+  list: (projectId: number) => request<ItemSet[]>(`/projects/${projectId}/sets`),
+  create: (projectId: number, name: string) =>
+    request<ItemSet>(`/projects/${projectId}/sets`, { method: "POST", body: json({ name }) }),
+  remove: (id: number) => request<void>(`/sets/${id}`, { method: "DELETE" }),
+  addMembers: (id: number, members: { type: SetItemType; id: number }[]) =>
+    request<ItemSet>(`/sets/${id}/members`, { method: "POST", body: json(members) }),
+  removeMembers: (id: number, members: { type: SetItemType; id: number }[]) =>
+    request<ItemSet>(`/sets/${id}/members/remove`, { method: "POST", body: json(members) }),
+};
+
+export const linksApi = {
+  forDocument: (documentId: number) => request<SeeAlsoLink[]>(`/documents/${documentId}/links`),
+  create: (
+    documentId: number,
+    input: { start: number; end: number; target_document_id: number; note?: string },
+  ) =>
+    request<SeeAlsoLink>(`/documents/${documentId}/links`, {
+      method: "POST",
+      body: json(input),
+    }),
+  remove: (id: number) => request<void>(`/links/${id}`, { method: "DELETE" }),
+};

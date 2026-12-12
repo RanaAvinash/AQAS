@@ -155,6 +155,8 @@ export default function FilesView({
           codes={codes}
           onCodesChanged={onCodesChanged}
           onOpenMemo={() => onOpenMemo("document", open.id, open.name)}
+          documents={docs}
+          onOpenDocument={onOpen}
         />
       )}
     </div>
