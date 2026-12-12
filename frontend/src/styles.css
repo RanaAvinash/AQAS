@@ -1,0 +1,29 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #1d2430;
+  background: #f7f8fa;
+}
+body { margin: 0; }
+.shell {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  grid-template-rows: 48px 1fr;
+  min-height: 100vh;
+}
+.topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  background: #24364f;
+  color: #fff;
+}
+.status { font-size: 13px; opacity: 0.85; }
+.sidebar { display: flex; flex-direction: column; gap: 4px; padding: 16px 8px; border-right: 1px solid #dde1e7; }
+.sidebar button { text-align: left; padding: 8px 12px; border: 0; background: none; border-radius: 6px; }
+.content { padding: 24px 32px; }
+form { display: flex; gap: 8px; align-items: center; }
+input { padding: 6px 8px; min-width: 260px; }
+.error { color: #b3261e; }
+.projects { padding-left: 20px; }
