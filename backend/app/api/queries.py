@@ -4,13 +4,22 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import SessionDep
-from app.coding import Span
-from app.models import Attribute, Case, Code, Document, ItemSet, Project
-from app.queries import STOP_WORDS, difference, intersect, union, word_frequency
+from app.coding import Span, merge_spans
+from app.models import Attribute, Case, Code, CodedReference, Document, ItemSet, Project
+from app.queries import (
+    STOP_WORDS,
+    agreement,
+    agreement_from_counts,
+    covered,
+    difference,
+    intersect,
+    union,
+    word_frequency,
+)
 
 router = APIRouter(tags=["queries"])
 
@@ -389,3 +398,133 @@ def _natural(text: str) -> tuple:
         return (0, float(text), "")
     except ValueError:
         return (1, 0.0, text)
+
+
+# ---------- coders and coding comparison ----------
+
+
+class CoderOut(BaseModel):
+    name: str
+    reference_count: int
+
+
+@router.get("/projects/{project_id}/coders", response_model=list[CoderOut])
+def list_coders(project_id: int, session: SessionDep) -> list[CoderOut]:
+    """Everyone who has coded in this project, with how many references each made."""
+    _project_or_404(session, project_id)
+    rows = session.execute(
+        select(CodedReference.created_by, func.count())
+        .join(Code)
+        .where(Code.project_id == project_id)
+        .group_by(CodedReference.created_by)
+        .order_by(CodedReference.created_by)
+    )
+    return [CoderOut(name=name, reference_count=n) for name, n in rows]
+
+
+class ComparisonIn(Scope):
+    coder_a: str = Field(min_length=1, max_length=32)
+    coder_b: str = Field(min_length=1, max_length=32)
+    code_ids: list[int] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def _two_coders(self):
+        if self.coder_a == self.coder_b:
+            raise ValueError("Choose two different coders")
+        return self
+
+
+class Agreement(BaseModel):
+    both: int
+    a_only: int
+    b_only: int
+    neither: int
+    agreement: float
+    kappa: float
+
+
+class ComparisonRow(Agreement):
+    code_id: int
+    code_name: str
+    document_id: int | None
+    document_name: str | None
+
+
+class ComparisonOut(BaseModel):
+    coder_a: str
+    coder_b: str
+    rows: list[ComparisonRow]
+
+
+@router.post("/projects/{project_id}/queries/coding-comparison", response_model=ComparisonOut)
+def coding_comparison(project_id: int, body: ComparisonIn, session: SessionDep) -> ComparisonOut:
+    """Compare two coders' coding, character by character, for each code and file.
+
+    Each code gets one row per file plus a summary row (document_id null) that
+    pools characters across all files in scope.
+    """
+    _project_or_404(session, project_id)
+    codes = {c.id: c for c in session.scalars(select(Code).where(Code.project_id == project_id))}
+    if any(i not in codes for i in body.code_ids):
+        raise HTTPException(status_code=422, detail="Code not found in this project")
+    scoped = _scoped_text(session, project_id, body)
+
+    refs: dict[tuple[int, int, str], list[Span]] = {}
+    for ref in session.scalars(
+        select(CodedReference).where(
+            CodedReference.code_id.in_(body.code_ids),
+            CodedReference.created_by.in_([body.coder_a, body.coder_b]),
+        )
+    ):
+        refs.setdefault((ref.code_id, ref.document_id, ref.created_by), []).append(
+            (ref.start, ref.end)
+        )
+
+    rows: list[ComparisonRow] = []
+    for code_id in body.code_ids:
+        code = codes[code_id]
+        per_doc = []
+        for doc, scope_spans in scoped:
+            a = intersect(refs.get((code_id, doc.id, body.coder_a), []), scope_spans)
+            b = intersect(refs.get((code_id, doc.id, body.coder_b), []), scope_spans)
+            # Compare only the in-scope text: shift spans onto a joined, gap-free axis.
+            length = covered(scope_spans)
+            result = agreement(_compact(a, scope_spans), _compact(b, scope_spans), length)
+            per_doc.append(
+                ComparisonRow(
+                    code_id=code_id,
+                    code_name=code.name,
+                    document_id=doc.id,
+                    document_name=doc.name,
+                    **result,
+                )
+            )
+        rows.append(_pooled(code_id, code.name, per_doc))
+        rows.extend(per_doc)
+    return ComparisonOut(coder_a=body.coder_a, coder_b=body.coder_b, rows=rows)
+
+
+def _compact(spans: list[Span], scope: list[Span]) -> list[Span]:
+    """Map spans inside ``scope`` onto offsets within the concatenated scope text."""
+    out = []
+    offset = 0
+    for scope_start, scope_end in merge_spans(scope):
+        for start, end in spans:
+            s, e = max(start, scope_start), min(end, scope_end)
+            if s < e:
+                out.append((s - scope_start + offset, e - scope_start + offset))
+        offset += scope_end - scope_start
+    return out
+
+
+def _pooled(code_id: int, name: str, rows: list[ComparisonRow]) -> ComparisonRow:
+    """One row for a code that pools character counts across all files."""
+    result = agreement_from_counts(
+        sum(r.both for r in rows),
+        sum(r.a_only for r in rows),
+        sum(r.b_only for r in rows),
+        sum(r.neither for r in rows),
+    )
+    return ComparisonRow(
+        code_id=code_id, code_name=name, document_id=None, document_name=None, **result
+    )

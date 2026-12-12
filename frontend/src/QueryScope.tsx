@@ -101,3 +101,47 @@ export function ScopeFields({
     </fieldset>
   );
 }
+
+/** A list of checkboxes with a Select all box. */
+export function CheckList({
+  name,
+  items,
+  selected,
+  onChange,
+}: {
+  name: string;
+  items: { id: number; name: string; depth: number }[];
+  selected: Set<number>;
+  onChange: (s: Set<number>) => void;
+}) {
+  const toggle = (id: number, on: boolean) => {
+    const next = new Set(selected);
+    if (on) next.add(id);
+    else next.delete(id);
+    onChange(next);
+  };
+  const all = items.length > 0 && items.every((i) => selected.has(i.id));
+  return (
+    <div className="check-list">
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={all}
+          onChange={(e) => onChange(new Set(e.target.checked ? items.map((i) => i.id) : []))}
+        />
+        Select all
+      </label>
+      {items.map((i) => (
+        <label key={i.id} className="check" style={{ paddingLeft: i.depth * 18 }}>
+          <input
+            type="checkbox"
+            aria-label={`${name}: ${i.name}`}
+            checked={selected.has(i.id)}
+            onChange={(e) => toggle(i.id, e.target.checked)}
+          />
+          {i.name}
+        </label>
+      ))}
+    </div>
+  );
+}

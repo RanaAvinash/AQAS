@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, Health, Project } from "./api";
+import { api, DEFAULT_CODER, getCoder, Health, Project, setCoder } from "./api";
 import ProjectList from "./ProjectList";
 import ProjectView, { Section } from "./ProjectView";
 
@@ -12,6 +12,7 @@ export default function App() {
   const [section, setSection] = useState<Section>("Files");
   const [searchDraft, setSearchDraft] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [coder, setCoderName] = useState(() => (getCoder() === DEFAULT_CODER ? "" : getCoder()));
 
   useEffect(() => {
     api
@@ -48,6 +49,24 @@ export default function App() {
               onChange={(e) => setSearchDraft(e.target.value)}
             />
           </form>
+        )}
+        {project && (
+          <label
+            className="coder"
+            title="Coding you add is recorded under this name, so two people's coding can be compared"
+          >
+            Coding as
+            <input
+              aria-label="Coding as"
+              placeholder="you"
+              maxLength={32}
+              value={coder}
+              onChange={(e) => {
+                setCoderName(e.target.value);
+                setCoder(e.target.value);
+              }}
+            />
+          </label>
         )}
         <span className="status" role="status">
           {health ? `API ${health.status} · v${health.version}` : "API offline"}

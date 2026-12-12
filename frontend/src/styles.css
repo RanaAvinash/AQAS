@@ -152,3 +152,14 @@ button.icon { border: 0; background: none; color: #8a94a3; cursor: pointer; padd
 .matrix td button { width: 100%; min-width: 72px; padding: 8px 10px; border: 0; border-radius: 3px; font: inherit; text-align: right; cursor: pointer; font-variant-numeric: tabular-nums; }
 .matrix td button:hover, .matrix td button:focus-visible { outline: 2px solid #f2a93b; }
 .matrix-cell-passages { margin-top: 20px; }
+.topbar .coder { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #c9d3e0; }
+.topbar .coder input { width: 110px; min-width: 0; padding: 4px 8px; border-radius: 6px; border: 0; font: inherit; font-size: 13px; }
+.comparison { border-collapse: collapse; font-size: 14px; }
+.comparison th, .comparison td { text-align: left; padding: 5px 12px 5px 0; border-bottom: 1px solid #e4e7ec; white-space: nowrap; }
+.comparison th:nth-child(n+3), .comparison td:nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
+.comparison tr.summary td { font-weight: 600; background: #f0f3f7; }
+.comparison tr.summary td:first-child { padding-left: 6px; }
+.kappa { display: inline-block; min-width: 42px; padding: 1px 6px; border-radius: 3px; text-align: center; font-weight: 600; }
+.kappa-poor { background: #fde2e1; color: #8a1c1c; }
+.kappa-fair { background: #fff1c2; color: #6b4e00; }
+.kappa-excellent { background: #d9f2e1; color: #1d5b33; }
