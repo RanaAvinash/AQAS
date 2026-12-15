@@ -75,6 +75,12 @@ class Document(Base):
     case_references: Mapped[list["CaseReference"]] = relationship(
         back_populates="document", cascade="all, delete-orphan"
     )
+    summary: Mapped["DocumentSummary | None"] = relationship(
+        back_populates="document", cascade="all, delete-orphan"
+    )
+    suggestions: Mapped[list["CodeSuggestion"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan"
+    )
     memo: Mapped["Memo | None"] = relationship(back_populates="document")
     set_memberships: Mapped[list["SetMember"]] = relationship(
         back_populates="document", cascade="all, delete-orphan"
@@ -117,6 +123,9 @@ class Code(Base):
         back_populates="code", cascade="all, delete-orphan"
     )
     memo: Mapped["Memo | None"] = relationship(back_populates="code")
+    suggestions: Mapped[list["CodeSuggestion"]] = relationship(
+        back_populates="code", cascade="all, delete-orphan"
+    )
     set_memberships: Mapped[list["SetMember"]] = relationship(
         back_populates="code", cascade="all, delete-orphan"
     )
@@ -379,3 +388,49 @@ class CaseReference(Base):
 
     case: Mapped[Case] = relationship(back_populates="references")
     document: Mapped[Document] = relationship(back_populates="case_references")
+
+
+class DocumentSummary(Base):
+    """An AI-written summary of a file, kept until it is regenerated or the file deleted."""
+
+    __tablename__ = "document_summaries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), unique=True
+    )
+    summary: Mapped[str] = mapped_column(Text)
+    # Newline-separated, so the table stays portable across databases.
+    key_points: Mapped[str] = mapped_column(Text, default="")
+    model: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    document: Mapped[Document] = relationship(back_populates="summary")
+
+
+class CodeSuggestion(Base):
+    """A passage the AI proposes to code, waiting for a person to accept or reject it.
+
+    ``code_id`` is set for an existing code; ``new_code_name`` for a code that would be
+    created on acceptance. Offsets are code points into ``Document.content``.
+    """
+
+    __tablename__ = "code_suggestions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    code_id: Mapped[int | None] = mapped_column(
+        ForeignKey("codes.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    new_code_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    start: Mapped[int] = mapped_column(Integer)
+    end: Mapped[int] = mapped_column(Integer)
+    rationale: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    model: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    document: Mapped[Document] = relationship(back_populates="suggestions")
+    code: Mapped["Code | None"] = relationship(back_populates="suggestions")

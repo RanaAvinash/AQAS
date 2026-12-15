@@ -15,6 +15,7 @@ import {
   Reference,
   SeeAlsoLink,
 } from "./api";
+import AiPanel from "./AiPanel";
 import CodePicker from "./CodePicker";
 import CodingStripes, { StripeItem } from "./CodingStripes";
 import { segment, utf16ToCodePoint } from "./text";
@@ -376,6 +377,13 @@ export default function DocumentViewer({
           ))}
         </ul>
       )}
+      <AiPanel
+        doc={doc}
+        onCoded={(next) => {
+          setRefs(next);
+          onCodesChanged();
+        }}
+      />
       <div className="document-scroll" ref={scrollerRef}>
         <div className="document-text" ref={textRef} onMouseUp={onMouseUp} onKeyUp={onMouseUp}>
           {segments.map((s) => {

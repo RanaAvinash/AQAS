@@ -555,3 +555,42 @@ export const queriesApi = {
       body: json(input),
     }),
 };
+
+export interface AiSummary {
+  summary: string;
+  key_points: string[];
+  model: string;
+  created_at: string;
+}
+
+export interface CodeSuggestion {
+  id: number;
+  document_id: number;
+  code_id: number | null;
+  code_name: string;
+  is_new_code: boolean;
+  start: number;
+  end: number;
+  text: string;
+  rationale: string;
+  status: "pending" | "accepted" | "rejected";
+  model: string;
+}
+
+export const aiApi = {
+  summary: (documentId: number) => request<AiSummary | null>(`/documents/${documentId}/ai/summary`),
+  summarize: (documentId: number) =>
+    request<AiSummary>(`/documents/${documentId}/ai/summary`, { method: "POST" }),
+  suggestions: (documentId: number) =>
+    request<CodeSuggestion[]>(`/documents/${documentId}/ai/suggestions`),
+  suggest: (documentId: number, allowNewCodes: boolean) =>
+    request<CodeSuggestion[]>(`/documents/${documentId}/ai/suggestions`, {
+      method: "POST",
+      body: json({ allow_new_codes: allowNewCodes }),
+    }),
+  accept: (id: number) =>
+    request<{ suggestion: CodeSuggestion; references: Reference[] }>(`/suggestions/${id}/accept`, {
+      method: "POST",
+    }),
+  reject: (id: number) => request<CodeSuggestion>(`/suggestions/${id}/reject`, { method: "POST" }),
+};

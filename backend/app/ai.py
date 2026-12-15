@@ -1,0 +1,176 @@
+"""Calls to Claude for AI-assisted analysis.
+
+Everything here is behind ``Settings.ai_available``: nothing is sent anywhere unless
+AI is switched on and an API key is set. Routes get an ``AIService`` from
+``app.state.ai_factory`` so tests can substitute a fake.
+"""
+
+import json
+from dataclasses import dataclass
+from typing import Protocol
+
+import anthropic
+from pydantic import BaseModel, ValidationError
+
+from app.config import Settings
+
+MODEL = "claude-opus-5-5"
+MAX_SUGGESTIONS = 30
+
+
+class AIError(Exception):
+    """Something went wrong talking to the model; the message is safe to show users."""
+
+
+@dataclass
+class CodebookEntry:
+    name: str
+    description: str
+
+
+class SummaryResult(BaseModel):
+    summary: str
+    key_points: list[str]
+
+
+class RawSuggestion(BaseModel):
+    quote: str
+    code_name: str
+    is_new_code: bool
+    rationale: str
+
+
+class SuggestionsResult(BaseModel):
+    suggestions: list[RawSuggestion]
+
+
+class AIService(Protocol):
+    model: str
+
+    def summarize(self, document_name: str, text: str) -> SummaryResult: ...
+
+    def suggest_codes(
+        self,
+        document_name: str,
+        text: str,
+        codebook: list[CodebookEntry],
+        allow_new_codes: bool,
+    ) -> list[RawSuggestion]: ...
+
+
+def _schema(model: type[BaseModel]) -> dict:
+    """A strict JSON schema for structured outputs: every field required, no extras."""
+
+    def strict(node):
+        if isinstance(node, dict):
+            if node.get("type") == "object":
+                node["additionalProperties"] = False
+                node["required"] = list(node.get("properties", {}))
+            node.pop("title", None)
+            for value in node.values():
+                strict(value)
+        elif isinstance(node, list):
+            for value in node:
+                strict(value)
+        return node
+
+    return strict(model.model_json_schema())
+
+
+SYSTEM = (
+    "You assist a qualitative researcher who is analysing interview transcripts, focus "
+    "groups, field notes and similar documents. Stay close to what participants actually "
+    "said. Do not invent quotes, speakers or facts. Write in plain, neutral language."
+)
+
+
+class ClaudeService:
+    """AIService backed by the Claude API."""
+
+    model = MODEL
+
+    def __init__(self, settings: Settings):
+        self._client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+
+    def _ask(self, prompt: str, schema: type[BaseModel], effort: str) -> BaseModel:
+        try:
+            # Streaming keeps long documents clear of HTTP timeouts.
+            with self._client.beta.messages.stream(
+                model=self.model,
+                max_tokens=32000,
+                system=SYSTEM,
+                messages=[{"role": "user", "content": prompt}],
+                output_config={
+                    "effort": effort,
+                    "format": {"type": "json_schema", "schema": _schema(schema)},
+                },
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
+            ) as stream:
+                message = stream.get_final_message()
+        except anthropic.AuthenticationError:
+            raise AIError(
+                "The Claude API key was not accepted. Check AQAS_ANTHROPIC_API_KEY."
+            ) from None
+        except anthropic.RateLimitError:
+            raise AIError("The Claude API is busy (rate limited). Try again shortly.") from None
+        except anthropic.APIStatusError as exc:
+            raise AIError(f"The Claude API returned an error ({exc.status_code}).") from None
+        except anthropic.APIConnectionError:
+            raise AIError("Could not reach the Claude API. Check the network connection.") from None
+
+        if message.stop_reason == "refusal":
+            raise AIError("Claude declined to analyse this text.")
+        if message.stop_reason == "max_tokens":
+            raise AIError("The answer was too long and was cut off. Try a shorter file.")
+        text = "".join(b.text for b in message.content if b.type == "text")
+        try:
+            return schema.model_validate(json.loads(text))
+        except (json.JSONDecodeError, ValidationError):
+            raise AIError("Claude's answer could not be read. Try again.") from None
+
+    def summarize(self, document_name: str, text: str) -> SummaryResult:
+        prompt = (
+            f"Summarise the document below for a researcher deciding how to code it.\n"
+            f"Give a summary of one or two short paragraphs, then 3 to 7 key points. "
+            f"Each key point is one sentence.\n\n"
+            f'<document name="{document_name}">\n{text}\n</document>'
+        )
+        return self._ask(prompt, SummaryResult, effort="medium")
+
+    def suggest_codes(
+        self,
+        document_name: str,
+        text: str,
+        codebook: list[CodebookEntry],
+        allow_new_codes: bool,
+    ) -> list[RawSuggestion]:
+        codes = "\n".join(
+            f"- {c.name}" + (f": {c.description}" if c.description else "") for c in codebook
+        )
+        new_rule = (
+            "If an important theme has no fitting code, you may propose a new code: set "
+            "is_new_code to true and give a short code_name. Prefer existing codes."
+            if allow_new_codes
+            else "Use only the codes listed. Set is_new_code to false. Never invent a code."
+        )
+        prompt = (
+            "Suggest passages in the document below to code, as a careful qualitative "
+            "researcher would.\n"
+            "Rules:\n"
+            "- quote must be copied exactly from the document, character for character, "
+            "and be one meaningful unit: a phrase, sentence or short paragraph.\n"
+            "- code_name must match a code in the codebook exactly, unless it is a new code.\n"
+            f"- {new_rule}\n"
+            "- rationale is one sentence on why the passage fits the code.\n"
+            f"- Give at most {MAX_SUGGESTIONS} suggestions, the clearest first. Skip "
+            "passages that fit no code.\n\n"
+            f"<codebook>\n{codes or '(empty)'}\n</codebook>\n\n"
+            f'<document name="{document_name}">\n{text}\n</document>'
+        )
+        result = self._ask(prompt, SuggestionsResult, effort="high")
+        return result.suggestions[:MAX_SUGGESTIONS]
+
+
+def default_factory(settings: Settings) -> AIService:
+    return ClaudeService(settings)

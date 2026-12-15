@@ -8,6 +8,7 @@ from sqlalchemy import inspect, text
 from app.db import Base, Database
 
 POSTGRES_URL = os.environ.get("AQAS_TEST_POSTGRES_URL")
+HEAD = "0003"
 
 
 def _diff(db: Database):
@@ -26,7 +27,8 @@ def test_fresh_database_matches_models(tmp_path):
 def test_pre_migration_database_is_stamped_and_upgraded(tmp_path):
     """Databases made by create_all before Alembic existed keep their data."""
     db = Database(f"sqlite:///{tmp_path / 'legacy.db'}")
-    legacy_tables = [t for name, t in Base.metadata.tables.items() if name != "case_references"]
+    later = {"case_references", "code_suggestions", "document_summaries"}
+    legacy_tables = [t for name, t in Base.metadata.tables.items() if name not in later]
     Base.metadata.create_all(db.engine, tables=legacy_tables)
     with db.engine.begin() as conn:
         conn.execute(
@@ -39,10 +41,10 @@ def test_pre_migration_database_is_stamped_and_upgraded(tmp_path):
     db.migrate()
 
     tables = set(inspect(db.engine).get_table_names())
-    assert {"case_references", "alembic_version"} <= tables
+    assert later | {"alembic_version"} <= tables
     with db.engine.connect() as conn:
         assert conn.execute(text("SELECT name FROM projects")).scalar() == "Old"
-        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0002"
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == HEAD
     assert _diff(db) == []
 
 

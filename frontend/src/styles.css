@@ -191,3 +191,22 @@ button.icon { border: 0; background: none; color: #8a94a3; cursor: pointer; padd
 a.button { display: inline-block; padding: 6px 12px; border: 1px solid #c5ccd6; border-radius: 6px; background: #fff; color: #1f2a37; text-decoration: none; font-size: 14px; }
 a.button:hover { background: #eef3fa; border-color: #24578f; }
 .reports .check-list { max-height: 200px; }
+
+/* AI assistant */
+.ai-panel { border: 1px solid #d9d2f2; background: #faf8ff; border-radius: 8px; padding: 8px 12px; margin: 8px 0 12px; }
+.ai-head { display: flex; align-items: center; gap: 8px; }
+.ai-head .hint { margin: 0; }
+.ai-head button.link { font-weight: 600; color: #3b2f73; }
+.ai-badge { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: #fff; background: #6b5bd2; border-radius: 3px; padding: 1px 5px; }
+.ai-body { margin-top: 8px; }
+.ai-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ai-summary, .ai-suggestions { margin-top: 12px; }
+.ai-summary h4, .ai-suggestions h4 { margin: 0 0 6px; font-size: 14px; }
+.ai-summary p { margin: 0 0 6px; }
+.ai-suggestions ul { list-style: none; padding: 0; margin: 0; max-height: 360px; overflow-y: auto; }
+.ai-suggestions li { padding: 8px 0; border-bottom: 1px solid #e7e2f7; }
+.ai-suggestion-code { font-weight: 600; font-size: 14px; display: flex; gap: 6px; align-items: center; }
+.ai-new { font-size: 11px; font-weight: 600; color: #6b5bd2; border: 1px solid #c9c0f0; border-radius: 3px; padding: 0 4px; }
+.ai-suggestions blockquote { margin: 4px 0; padding-left: 10px; border-left: 3px solid #c9c0f0; white-space: pre-wrap; }
+.ai-suggestions .hint { margin: 2px 0 4px; }
+.ai-decide { display: flex; gap: 6px; }

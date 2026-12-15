@@ -4,7 +4,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app import ai as ai_service
 from app.api import (
+    ai,
     cases,
     codes,
     documents,
@@ -33,6 +35,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="AQAS API", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.db = db
+    app.state.ai_factory = ai_service.default_factory
 
     app.add_middleware(
         CORSMiddleware,
@@ -41,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(health.router, prefix="/api")
+    app.include_router(ai.router, prefix="/api")
     app.include_router(projects.router, prefix="/api")
     app.include_router(documents.router, prefix="/api")
     app.include_router(codes.router, prefix="/api")
