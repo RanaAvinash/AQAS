@@ -6,6 +6,7 @@ import CodesView from "./CodesView";
 import FilesView from "./FilesView";
 import MemosView from "./MemosView";
 import QueriesView from "./QueriesView";
+import ReportsView from "./ReportsView";
 import SearchView, { SearchTarget } from "./SearchView";
 import SetsView from "./SetsView";
 
@@ -17,6 +18,7 @@ export type Section =
   | "Sets"
   | "Queries"
   | "Charts"
+  | "Reports"
   | "Search";
 
 export default function ProjectView({
@@ -104,6 +106,7 @@ export default function ProjectView({
         <CasesView projectId={project.id} onOpenMemo={openLinkedMemo} openCaseId={openCaseId} />
       )}
       {section === "Sets" && <SetsView projectId={project.id} />}
+      {section === "Reports" && <ReportsView projectId={project.id} codes={codes} />}
       {section === "Charts" && (
         <ChartsView
           projectId={project.id}

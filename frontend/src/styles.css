@@ -183,3 +183,11 @@ button.icon { border: 0; background: none; color: #8a94a3; cursor: pointer; padd
 .bar-tip { position: absolute; z-index: 2; left: 240px; top: 26px; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: #1f2a37; color: #e8edf3; border-radius: 6px; font-size: 13px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18); pointer-events: none; white-space: nowrap; }
 .bar-tip strong { color: #fff; font-size: 14px; }
 .bar-tip .hint { color: #b7c2d0; margin: 0; }
+
+/* Reports */
+.reports { max-width: 760px; }
+.reports h3 { margin: 0 0 4px; font-size: 16px; }
+.downloads { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+a.button { display: inline-block; padding: 6px 12px; border: 1px solid #c5ccd6; border-radius: 6px; background: #fff; color: #1f2a37; text-decoration: none; font-size: 14px; }
+a.button:hover { background: #eef3fa; border-color: #24578f; }
+.reports .check-list { max-height: 200px; }
