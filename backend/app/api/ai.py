@@ -2,14 +2,14 @@
 
 import re
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.ai import AIError, AIService, CodebookEntry
+from app.ai import SENTIMENT_ROOT, AIError, AIService, CodebookEntry
 from app.api.codes import _next_color
 from app.api.deps import SessionDep
 from app.api.references import ReferenceOut, _code, _refs
@@ -103,6 +103,7 @@ class SuggestionOut(BaseModel):
     code_id: int | None
     code_name: str
     is_new_code: bool
+    kind: str
     start: int
     end: int
     text: str
@@ -118,6 +119,7 @@ def _suggestion_out(s: CodeSuggestion) -> SuggestionOut:
         code_id=s.code_id,
         code_name=s.code.name if s.code else (s.new_code_name or ""),
         is_new_code=s.code_id is None,
+        kind=s.kind,
         start=s.start,
         end=s.end,
         text=s.document.content[s.start : s.end],
@@ -142,14 +144,48 @@ def locate(text: str, quote: str, after: int = 0) -> tuple[int, int] | None:
     return (match.start(), match.end()) if match else None
 
 
-def _pending(session: Session, document_id: int) -> list[CodeSuggestion]:
-    return list(
-        session.scalars(
-            select(CodeSuggestion)
-            .where(CodeSuggestion.document_id == document_id, CodeSuggestion.status == "pending")
-            .order_by(CodeSuggestion.start)
+def _pending(session: Session, document_id: int, kind: str | None = None) -> list[CodeSuggestion]:
+    query = select(CodeSuggestion).where(
+        CodeSuggestion.document_id == document_id, CodeSuggestion.status == "pending"
+    )
+    if kind is not None:
+        query = query.where(CodeSuggestion.kind == kind)
+    return list(session.scalars(query.order_by(CodeSuggestion.start, CodeSuggestion.id)))
+
+
+def _coded_spans(session: Session, document_id: int) -> set[tuple[int, int, int]]:
+    return {
+        (r.code_id, r.start, r.end)
+        for r in session.scalars(
+            select(CodedReference).where(CodedReference.document_id == document_id)
+        )
+    }
+
+
+def _find_code(session: Session, project_id: int, name: str, parent_id: int | None) -> Code | None:
+    parent = Code.parent_id.is_(None) if parent_id is None else Code.parent_id == parent_id
+    return session.scalar(
+        select(Code).where(
+            Code.project_id == project_id, parent, func.lower(Code.name) == name.lower()
         )
     )
+
+
+def _find_or_create_code(
+    session: Session, project_id: int, name: str, parent_id: int | None, description: str
+) -> Code:
+    code = _find_code(session, project_id, name, parent_id)
+    if code is None:
+        code = Code(
+            project_id=project_id,
+            parent_id=parent_id,
+            name=name,
+            description=description,
+            color=_next_color(session, project_id),
+        )
+        session.add(code)
+        session.flush()
+    return code
 
 
 @router.get("/documents/{document_id}/ai/suggestions", response_model=list[SuggestionOut])
@@ -182,14 +218,9 @@ def suggest(
         lambda: ai.suggest_codes(document.name, document.content, codebook, body.allow_new_codes)
     )
 
-    for old in _pending(session, document_id):
+    for old in _pending(session, document_id, "codes"):
         session.delete(old)
-    coded = {
-        (r.code_id, r.start, r.end)
-        for r in session.scalars(
-            select(CodedReference).where(CodedReference.document_id == document_id)
-        )
-    }
+    coded = _coded_spans(session, document_id)
     seen = set()
     for item in raw:
         code = by_name.get(item.code_name.strip().casefold())
@@ -220,6 +251,49 @@ def suggest(
     return [_suggestion_out(s) for s in _pending(session, document_id)]
 
 
+@router.post("/documents/{document_id}/ai/sentiment", response_model=list[SuggestionOut])
+def suggest_sentiment(document_id: int, session: SessionDep, ai: AIDep) -> list[SuggestionOut]:
+    """Ask Claude to rate the feeling in passages of the file, as sentiment suggestions.
+
+    Each passage is suggested for a code under "Sentiment" (Very negative, Moderately
+    negative, Moderately positive, Very positive). Replaces earlier pending sentiment
+    suggestions; neutral passages are not coded.
+    """
+    document = _document(session, document_id)
+    raw = _run(lambda: ai.classify_sentiment(document.name, document.content))
+
+    for old in _pending(session, document_id, "sentiment"):
+        session.delete(old)
+    root = _find_code(session, document.project_id, SENTIMENT_ROOT, None)
+    coded = _coded_spans(session, document_id)
+    seen = set()
+    after = 0
+    for item in raw:
+        span = locate(document.content, item.quote, after)
+        if span is None:
+            continue
+        after = span[1]
+        code = _find_code(session, document.project_id, item.sentiment, root.id) if root else None
+        key = (item.sentiment, *span)
+        if key in seen or (code and (code.id, *span) in coded):
+            continue
+        seen.add(key)
+        session.add(
+            CodeSuggestion(
+                document_id=document_id,
+                code_id=code.id if code else None,
+                new_code_name=None if code else item.sentiment,
+                kind="sentiment",
+                start=span[0],
+                end=span[1],
+                rationale=item.rationale.strip(),
+                model=ai.model,
+            )
+        )
+    session.commit()
+    return [_suggestion_out(s) for s in _pending(session, document_id, "sentiment")]
+
+
 class AcceptOut(BaseModel):
     suggestion: SuggestionOut
     references: list[ReferenceOut]
@@ -234,34 +308,26 @@ def _pending_or_404(session: Session, suggestion_id: int) -> CodeSuggestion:
     return suggestion
 
 
-@router.post("/suggestions/{suggestion_id}/accept", response_model=AcceptOut)
-def accept(suggestion_id: int, session: SessionDep) -> AcceptOut:
-    """Code the passage, recorded as coded by "ai", creating a new code if needed."""
-    suggestion = _pending_or_404(session, suggestion_id)
+def _accept(session: Session, suggestion: CodeSuggestion) -> None:
+    """Code the suggested passage as coder "ai", creating its code first if needed."""
     document = suggestion.document
     code = suggestion.code
     if code is None:
         name = suggestion.new_code_name or "AI suggested code"
-        code = session.scalar(
-            select(Code).where(
-                Code.project_id == document.project_id,
-                Code.parent_id.is_(None),
-                func.lower(Code.name) == name.lower(),
+        if suggestion.kind == "sentiment":
+            root = _find_or_create_code(
+                session, document.project_id, SENTIMENT_ROOT, None, "Sentiment rated by AI"
             )
-        )
-        if code is None:
-            code = Code(
-                project_id=document.project_id,
-                name=name,
-                description="Suggested by AI",
-                color=_next_color(session, document.project_id),
+            code = _find_or_create_code(
+                session, document.project_id, name, root.id, "Sentiment rated by AI"
             )
-            session.add(code)
-            session.flush()
+        else:
+            code = _find_or_create_code(session, document.project_id, name, None, "Suggested by AI")
         # Point every pending suggestion for this new code at the code just made.
         for other in session.scalars(
             select(CodeSuggestion).where(
                 CodeSuggestion.status == "pending",
+                CodeSuggestion.kind == suggestion.kind,
                 CodeSuggestion.code_id.is_(None),
                 func.lower(CodeSuggestion.new_code_name) == name.lower(),
             )
@@ -270,6 +336,7 @@ def accept(suggestion_id: int, session: SessionDep) -> AcceptOut:
                 other.code_id = code.id
                 other.new_code_name = None
     suggestion.code_id = code.id
+    suggestion.new_code_name = None
     suggestion.status = "accepted"
     session.flush()
     _code(
@@ -282,14 +349,43 @@ def accept(suggestion_id: int, session: SessionDep) -> AcceptOut:
         suggestion.end,
         AI_CODER,
     )
+
+
+def _references(session: Session, document_id: int) -> list[ReferenceOut]:
+    return [ReferenceOut.model_validate(r) for r in _refs(session, CodedReference, document_id)]
+
+
+@router.post("/suggestions/{suggestion_id}/accept", response_model=AcceptOut)
+def accept(suggestion_id: int, session: SessionDep) -> AcceptOut:
+    """Code the passage, recorded as coded by "ai", creating a new code if needed."""
+    suggestion = _pending_or_404(session, suggestion_id)
+    _accept(session, suggestion)
     session.commit()
     session.refresh(suggestion)
     return AcceptOut(
         suggestion=_suggestion_out(suggestion),
-        references=[
-            ReferenceOut.model_validate(r) for r in _refs(session, CodedReference, document.id)
-        ],
+        references=_references(session, suggestion.document_id),
     )
+
+
+class AcceptAllIn(BaseModel):
+    kind: Literal["codes", "sentiment"] | None = None
+
+
+class AcceptAllOut(BaseModel):
+    accepted: int
+    references: list[ReferenceOut]
+
+
+@router.post("/documents/{document_id}/ai/suggestions/accept-all", response_model=AcceptAllOut)
+def accept_all(document_id: int, body: AcceptAllIn, session: SessionDep) -> AcceptAllOut:
+    """Accept every pending suggestion of the file (optionally only one kind)."""
+    _document(session, document_id)
+    pending = _pending(session, document_id, body.kind)
+    for suggestion in pending:
+        _accept(session, suggestion)
+    session.commit()
+    return AcceptAllOut(accepted=len(pending), references=_references(session, document_id))
 
 
 @router.post("/suggestions/{suggestion_id}/reject", response_model=SuggestionOut)

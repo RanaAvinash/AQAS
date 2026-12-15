@@ -3,7 +3,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from app.ai import AIError, RawSuggestion, SummaryResult, _schema
+from app.ai import AIError, RawSentiment, RawSuggestion, SummaryResult, _schema
 from app.api.ai import locate
 from app.config import Settings
 from app.main import create_app
@@ -21,6 +21,7 @@ class FakeAI:
     def __init__(self):
         self.calls = []
         self.suggestions = []
+        self.sentiment = []
         self.error = None
 
     def summarize(self, name, text):
@@ -34,6 +35,10 @@ class FakeAI:
     def suggest_codes(self, name, text, codebook, allow_new_codes):
         self.calls.append(("suggest", [c.name for c in codebook], allow_new_codes))
         return self.suggestions
+
+    def classify_sentiment(self, name, text):
+        self.calls.append(("sentiment", name))
+        return self.sentiment
 
 
 @pytest.fixture
@@ -186,6 +191,72 @@ def test_deleting_code_or_file_removes_suggestions(client, fake, project):
     assert client.get(f"/api/documents/{doc}/ai/suggestions").json() == []
 
 
+def _feel(quote, sentiment, why="tone"):
+    return RawSentiment(quote=quote, sentiment=sentiment, rationale=why)
+
+
+def test_sentiment_suggestions_create_codes_under_sentiment(client, fake, project):
+    pid, doc = project["id"], project["doc"]
+    fake.suggestions = [_s("I sleep badly", "Sleep")]
+    client.post(f"/api/documents/{doc}/ai/suggestions", json={})
+    fake.sentiment = [
+        _feel("Night shifts are hard", "Moderately negative"),
+        _feel("I sleep badly", "Moderately negative"),
+        _feel("The team pulls together", "Very positive"),
+        _feel("not in the file", "Very positive"),
+        _feel("The team pulls together", "Very positive"),
+    ]
+    res = client.post(f"/api/documents/{doc}/ai/sentiment")
+    assert res.status_code == 200, res.text
+    out = res.json()
+    assert [(s["kind"], s["code_name"], s["is_new_code"], s["text"]) for s in out] == [
+        ("sentiment", "Moderately negative", True, "Night shifts are hard"),
+        ("sentiment", "Moderately negative", True, "I sleep badly"),
+        ("sentiment", "Very positive", True, "The team pulls together"),
+    ]
+    # Thematic suggestions are kept alongside sentiment ones.
+    kinds = [s["kind"] for s in client.get(f"/api/documents/{doc}/ai/suggestions").json()]
+    assert sorted(kinds) == ["codes", "sentiment", "sentiment", "sentiment"]
+
+    res = client.post(f"/api/suggestions/{out[0]['id']}/accept")
+    assert res.status_code == 200, res.text
+    codes = {c["name"]: c for c in client.get(f"/api/projects/{pid}/codes").json()}
+    root, neg = codes["Sentiment"], codes["Moderately negative"]
+    assert root["parent_id"] is None and neg["parent_id"] == root["id"]
+    pending = client.get(f"/api/documents/{doc}/ai/suggestions").json()
+    sleep = next(s for s in pending if s["kind"] == "sentiment" and s["text"] == "I sleep badly")
+    assert (sleep["code_id"], sleep["is_new_code"]) == (neg["id"], False)
+
+    res = client.post(f"/api/documents/{doc}/ai/suggestions/accept-all", json={"kind": "sentiment"})
+    assert res.status_code == 200, res.text
+    assert res.json()["accepted"] == 2
+    left = client.get(f"/api/documents/{doc}/ai/suggestions").json()
+    assert [s["kind"] for s in left] == ["codes"]
+    codes = {c["name"]: c for c in client.get(f"/api/projects/{pid}/codes").json()}
+    assert codes["Very positive"]["parent_id"] == root["id"]
+    assert codes["Moderately negative"]["reference_count"] == 2
+
+    # Running again offers only passages not yet coded at that sentiment.
+    out = client.post(f"/api/documents/{doc}/ai/sentiment").json()
+    assert out == []
+    assert len([c for c in codes.values() if c["name"] == "Sentiment"]) == 1
+
+
+def test_accept_all_suggestions(client, fake, project):
+    pid, doc = project["id"], project["doc"]
+    fake.suggestions = [
+        _s("I sleep badly", "Sleep"),
+        _s("The team pulls together", "Teamwork", new=True),
+        _s("on the ward", "Teamwork", new=True),
+    ]
+    client.post(f"/api/documents/{doc}/ai/suggestions", json={})
+    res = client.post(f"/api/documents/{doc}/ai/suggestions/accept-all", json={})
+    assert res.json()["accepted"] == 3
+    assert len(res.json()["references"]) == 3
+    names = [c["name"] for c in client.get(f"/api/projects/{pid}/codes").json()]
+    assert names.count("Teamwork") == 1
+
+
 class _Block:
     def __init__(self, text):
         self.type, self.text = "text", text
@@ -237,6 +308,21 @@ def test_claude_service_request_and_parsing(monkeypatch):
     assert sent["fallbacks"] == "default"
     assert "- Sleep: Rest" in sent["messages"][0]["content"]
     assert "Never invent a code" in sent["messages"][0]["content"]
+
+
+def test_claude_service_sentiment(monkeypatch):
+    item = {"quote": "q", "sentiment": "Very negative", "rationale": "r"}
+    service, sent = _service(monkeypatch, _Message(json.dumps({"passages": [item]})))
+    assert service.classify_sentiment("a.txt", "text") == [
+        RawSentiment(quote="q", sentiment="Very negative", rationale="r")
+    ]
+    schema = sent["output_config"]["format"]["schema"]
+    assert schema["$defs"]["RawSentiment"]["properties"]["sentiment"]["enum"][0] == "Very negative"
+
+    bad = {"quote": "q", "sentiment": "Neutral", "rationale": "r"}
+    service, _ = _service(monkeypatch, _Message(json.dumps({"passages": [bad]})))
+    with pytest.raises(AIError, match="could not be read"):
+        service.classify_sentiment("a.txt", "text")
 
 
 @pytest.mark.parametrize(

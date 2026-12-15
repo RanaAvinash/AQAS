@@ -8,7 +8,7 @@ from sqlalchemy import inspect, text
 from app.db import Base, Database
 
 POSTGRES_URL = os.environ.get("AQAS_TEST_POSTGRES_URL")
-HEAD = "0003"
+HEAD = "0004"
 
 
 def _diff(db: Database):

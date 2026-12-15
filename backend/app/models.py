@@ -412,7 +412,9 @@ class CodeSuggestion(Base):
     """A passage the AI proposes to code, waiting for a person to accept or reject it.
 
     ``code_id`` is set for an existing code; ``new_code_name`` for a code that would be
-    created on acceptance. Offsets are code points into ``Document.content``.
+    created on acceptance. ``kind`` is "codes" for thematic suggestions or "sentiment",
+    whose new codes are created under a root "Sentiment" code. Offsets are code points
+    into ``Document.content``.
     """
 
     __tablename__ = "code_suggestions"
@@ -425,6 +427,7 @@ class CodeSuggestion(Base):
         ForeignKey("codes.id", ondelete="CASCADE"), index=True, nullable=True
     )
     new_code_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    kind: Mapped[str] = mapped_column(String(16), default="codes", server_default="codes")
     start: Mapped[int] = mapped_column(Integer)
     end: Mapped[int] = mapped_column(Integer)
     rationale: Mapped[str] = mapped_column(Text, default="")
