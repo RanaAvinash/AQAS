@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Code, codesApi, LinkType, memosApi, Project } from "./api";
 import CasesView from "./CasesView";
+import ChartsView from "./ChartsView";
 import CodesView from "./CodesView";
 import FilesView from "./FilesView";
 import MemosView from "./MemosView";
@@ -8,7 +9,15 @@ import QueriesView from "./QueriesView";
 import SearchView, { SearchTarget } from "./SearchView";
 import SetsView from "./SetsView";
 
-export type Section = "Files" | "Codes" | "Cases" | "Memos" | "Sets" | "Queries" | "Search";
+export type Section =
+  | "Files"
+  | "Codes"
+  | "Cases"
+  | "Memos"
+  | "Sets"
+  | "Queries"
+  | "Charts"
+  | "Search";
 
 export default function ProjectView({
   project,
@@ -95,6 +104,16 @@ export default function ProjectView({
         <CasesView projectId={project.id} onOpenMemo={openLinkedMemo} openCaseId={openCaseId} />
       )}
       {section === "Sets" && <SetsView projectId={project.id} />}
+      {section === "Charts" && (
+        <ChartsView
+          projectId={project.id}
+          codes={codes}
+          onOpenDocument={(id) => {
+            setOpenDocumentId(id);
+            onSection("Files");
+          }}
+        />
+      )}
       {section === "Queries" && (
         <QueriesView
           projectId={project.id}

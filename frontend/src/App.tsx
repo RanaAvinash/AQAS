@@ -3,7 +3,7 @@ import { api, DEFAULT_CODER, getCoder, Health, Project, setCoder } from "./api";
 import ProjectList from "./ProjectList";
 import ProjectView, { Section } from "./ProjectView";
 
-const SECTIONS = ["Files", "Codes", "Cases", "Memos", "Sets", "Queries"] as const;
+const SECTIONS = ["Files", "Codes", "Cases", "Memos", "Sets", "Queries", "Charts"] as const;
 const READY: ReadonlySet<string> = new Set(SECTIONS);
 
 export default function App() {

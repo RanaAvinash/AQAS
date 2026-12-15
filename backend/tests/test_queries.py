@@ -257,3 +257,39 @@ def test_matrix_validation(client, project):
     assert _matrix(client, project, rows=[c["pay"]], column_kind="attribute").status_code == 422
     res = _matrix(client, project, rows=[c["pay"]], column_kind="cases", column_ids=[99999])
     assert res.status_code == 422
+
+
+def test_code_summary(client, project):
+    c = project["codes"]
+    res = client.post(f"/api/projects/{project['id']}/queries/code-summary", json={})
+    assert res.status_code == 200, res.text
+    rows = {r["name"]: r for r in res.json()}
+    assert [r["name"] for r in res.json()] == ["Hours", "Negative", "Pay", "Working conditions"]
+    assert (rows["Hours"]["references"], rows["Hours"]["documents"]) == (2, 1)
+    assert rows["Working conditions"]["references"] == 0
+    assert rows["Hours"]["parent_id"] == c["work"]
+
+    res = client.post(
+        f"/api/projects/{project['id']}/queries/code-summary",
+        json={"include_subcodes": True, "case_ids": [project["cases"]["Ana"]]},
+    )
+    rows = {r["name"]: r for r in res.json()}
+    assert rows["Working conditions"]["references"] == 2
+    assert rows["Hours"]["characters"] == len("Night shifts are hard")
+
+
+def test_code_coverage(client, project):
+    res = client.post(
+        f"/api/projects/{project['id']}/queries/code-coverage",
+        json={"code_id": project["codes"]["work"]},
+    )
+    assert res.status_code == 200, res.text
+    rows = {r["document_name"]: r for r in res.json()}
+    coded = len("Night shifts are hard") + len("the pay is low") + len("I like day shifts")
+    assert rows["fg1.txt"]["characters"] == coded
+    assert rows["fg1.txt"]["coverage"] == round(100 * coded / len(TEXT), 2)
+    assert rows["notes.txt"]["coverage"] == 0.0
+    bad = client.post(
+        f"/api/projects/{project['id']}/queries/code-coverage", json={"code_id": 99999}
+    )
+    assert bad.status_code == 422

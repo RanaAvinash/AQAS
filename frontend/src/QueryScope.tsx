@@ -1,4 +1,5 @@
-import { Case, Classification, ItemSet, QueryScope } from "./api";
+import { useEffect, useState } from "react";
+import { Case, casesApi, Classification, ItemSet, QueryScope, setsApi } from "./api";
 
 export interface ScopeState {
   setId: string;
@@ -144,4 +145,35 @@ export function CheckList({
       ))}
     </div>
   );
+}
+
+/** Sets (of files), cases and classifications for the scope fields. */
+export function useScopeData(projectId: number): { scopeProps: ScopeProps; error: string | null } {
+  const [scopeProps, setScopeProps] = useState<ScopeProps>({
+    sets: [],
+    cases: [],
+    classifications: [],
+  });
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    Promise.all([
+      setsApi.list(projectId),
+      casesApi.list(projectId),
+      casesApi.classifications(projectId),
+    ])
+      .then(([sets, cases, classifications]) => {
+        if (!current) return;
+        setScopeProps({
+          sets: sets.filter((x) => x.members.some((m) => m.type === "document")),
+          cases,
+          classifications,
+        });
+      })
+      .catch((e: Error) => current && setError(e.message));
+    return () => {
+      current = false;
+    };
+  }, [projectId]);
+  return { scopeProps, error };
 }
