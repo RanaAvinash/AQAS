@@ -15,8 +15,15 @@ const DOC: DocumentFull = {
   content: "I sleep badly. The team pulls together.",
 };
 
-const suggestion = (id: number, code_name: string, text: string, is_new_code = false) => ({
+const suggestion = (
+  id: number,
+  code_name: string,
+  text: string,
+  is_new_code = false,
+  kind: "codes" | "sentiment" = "codes",
+) => ({
   id,
+  kind,
   document_id: 7,
   code_id: is_new_code ? null : 3,
   code_name,
@@ -120,5 +127,40 @@ describe("AiPanel", () => {
     fireEvent.click(screen.getByLabelText("Allow new codes"));
     fireEvent.click(screen.getByText("Suggest coding"));
     expect(await screen.findByText(/rate limited/)).toBeInTheDocument();
+  });
+
+  it("rates sentiment and accepts all of it, keeping thematic suggestions", async () => {
+    const calls = stub(true, (url, method) => {
+      if (url === "/api/documents/7/ai/summary") return json(null);
+      if (url === "/api/documents/7/ai/suggestions" && method === "GET")
+        return json([suggestion(1, "Sleep", "I sleep badly.")]);
+      if (url === "/api/documents/7/ai/sentiment")
+        return json([
+          suggestion(4, "Very negative", "I sleep badly.", true, "sentiment"),
+          suggestion(5, "Moderately positive", "The team pulls together.", true, "sentiment"),
+        ]);
+      if (url === "/api/documents/7/ai/suggestions/accept-all")
+        return json({
+          accepted: 2,
+          references: [{ id: 9, code_id: 8, document_id: 7, start: 0, end: 14, created_by: "ai" }],
+        });
+      return undefined;
+    });
+    const onCoded = vi.fn();
+    render(<AiPanel doc={DOC} onCoded={onCoded} />);
+    expect(await screen.findByText("Suggested coding (1)")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Rate sentiment"));
+    expect(await screen.findByText("Sentiment (2)")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Accept Sentiment: Very negative: I sleep badly."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Suggested coding (1)")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("Accept all sentiment"));
+    await waitFor(() => expect(onCoded).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText(/Sentiment \(/)).toBeNull());
+    expect(screen.getByText("Suggested coding (1)")).toBeInTheDocument();
+    expect(calls).toContain("POST /api/documents/7/ai/suggestions/accept-all");
   });
 });

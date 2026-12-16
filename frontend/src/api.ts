@@ -569,6 +569,8 @@ export interface CodeSuggestion {
   code_id: number | null;
   code_name: string;
   is_new_code: boolean;
+  /** "codes" for thematic suggestions, "sentiment" for codes under "Sentiment". */
+  kind: "codes" | "sentiment";
   start: number;
   end: number;
   text: string;
@@ -593,4 +595,11 @@ export const aiApi = {
       method: "POST",
     }),
   reject: (id: number) => request<CodeSuggestion>(`/suggestions/${id}/reject`, { method: "POST" }),
+  sentiment: (documentId: number) =>
+    request<CodeSuggestion[]>(`/documents/${documentId}/ai/sentiment`, { method: "POST" }),
+  acceptAll: (documentId: number, kind: CodeSuggestion["kind"]) =>
+    request<{ accepted: number; references: Reference[] }>(
+      `/documents/${documentId}/ai/suggestions/accept-all`,
+      { method: "POST", body: json({ kind }) },
+    ),
 };

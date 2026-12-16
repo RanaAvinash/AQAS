@@ -210,3 +210,7 @@ a.button:hover { background: #eef3fa; border-color: #24578f; }
 .ai-suggestions blockquote { margin: 4px 0; padding-left: 10px; border-left: 3px solid #c9c0f0; white-space: pre-wrap; }
 .ai-suggestions .hint { margin: 2px 0 4px; }
 .ai-decide { display: flex; gap: 6px; }
+.ai-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ai-tone { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; border-radius: 50%; font-size: 13px; color: #fff; }
+.ai-tone.neg { background: #c2410c; }
+.ai-tone.pos { background: #15803d; }
