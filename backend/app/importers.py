@@ -73,7 +73,10 @@ def extract(filename: str, data: bytes) -> Extracted:
     ext = PurePath(filename).suffix.lower()
     if ext not in _EXTRACTORS:
         supported = ", ".join(e.lstrip(".").upper() for e in SUPPORTED_EXTENSIONS)
-        raise UnsupportedFileType(f"Unsupported file type. Supported types: {supported}.")
+        raise UnsupportedFileType(
+            f"Unsupported file type. Supported types: {supported}, "
+            "audio (MP3, M4A, WAV, OGG, FLAC) and video (MP4, WEBM, MOV)."
+        )
     kind, fn = _EXTRACTORS[ext]
     text = _normalize(fn(data))
     if not text.strip():

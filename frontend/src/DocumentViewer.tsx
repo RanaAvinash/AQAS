@@ -16,6 +16,7 @@ import {
   SeeAlsoLink,
 } from "./api";
 import AiPanel from "./AiPanel";
+import MediaPanel from "./MediaPanel";
 import CodePicker from "./CodePicker";
 import CodingStripes, { StripeItem } from "./CodingStripes";
 import { segment, utf16ToCodePoint } from "./text";
@@ -56,6 +57,7 @@ export default function DocumentViewer({
   onOpenMemo,
   documents = [],
   onOpenDocument,
+  onDocumentChanged,
 }: {
   doc: DocumentFull;
   codes: Code[];
@@ -63,6 +65,8 @@ export default function DocumentViewer({
   onOpenMemo?: () => void;
   documents?: DocumentSummary[];
   onOpenDocument?: (id: number) => void;
+  /** Called when the file's text changed (a new transcript), so it is loaded again. */
+  onDocumentChanged?: () => void;
 }) {
   const [links, setLinks] = useState<SeeAlsoLink[]>([]);
   const [linkTarget, setLinkTarget] = useState<number | null>(null);
@@ -376,6 +380,13 @@ export default function DocumentViewer({
             </li>
           ))}
         </ul>
+      )}
+      {(doc.kind === "audio" || doc.kind === "video") && (
+        <MediaPanel
+          doc={doc}
+          selection={selection}
+          onTranscriptChanged={() => onDocumentChanged?.()}
+        />
       )}
       <AiPanel
         doc={doc}

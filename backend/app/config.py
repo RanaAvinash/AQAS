@@ -22,6 +22,14 @@ class Settings(BaseSettings):
     # re-extraction) can use them.
     storage_dir: Path = Path("./storage")
     max_upload_mb: int = 50
+    # Audio and video files are larger, so they have their own limit.
+    max_media_mb: int = 2048
+
+    # Local transcription with faster-whisper (optional install: pip install
+    # "aqas[transcribe]"). Audio never leaves the machine. The model is downloaded
+    # once, on first use. Sizes: tiny, base, small, medium, large-v3.
+    whisper_model: str = "small"
+    whisper_device: str = "auto"
 
     cors_origins: list[str] = ["http://localhost:5173"]
 

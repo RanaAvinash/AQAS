@@ -11,6 +11,7 @@ class Health(BaseModel):
     version: str
     database: bool
     ai_available: bool
+    transcription_available: bool
 
 
 @router.get("/health", response_model=Health)
@@ -21,4 +22,6 @@ def health(request: Request) -> Health:
         version=__version__,
         database=db_ok,
         ai_available=request.app.state.settings.ai_available,
+        transcription_available=request.app.state.transcriber_factory(request.app.state.settings)
+        is not None,
     )

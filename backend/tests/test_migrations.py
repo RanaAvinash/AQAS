@@ -8,7 +8,7 @@ from sqlalchemy import inspect, text
 from app.db import Base, Database
 
 POSTGRES_URL = os.environ.get("AQAS_TEST_POSTGRES_URL")
-HEAD = "0005"
+HEAD = "0006"
 
 
 def _diff(db: Database):
@@ -27,10 +27,19 @@ def test_fresh_database_matches_models(tmp_path):
 def test_pre_migration_database_is_stamped_and_upgraded(tmp_path):
     """Databases made by create_all before Alembic existed keep their data."""
     db = Database(f"sqlite:///{tmp_path / 'legacy.db'}")
-    later = {"ai_events", "case_references", "code_suggestions", "document_summaries"}
+    later = {
+        "ai_events",
+        "transcript_segments",
+        "case_references",
+        "code_suggestions",
+        "document_summaries",
+    }
     legacy_tables = [t for name, t in Base.metadata.tables.items() if name not in later]
     Base.metadata.create_all(db.engine, tables=legacy_tables)
     with db.engine.begin() as conn:
+        # Columns added to existing tables by later migrations.
+        for column in ("transcript_status", "transcript_error"):
+            conn.execute(text(f"ALTER TABLE documents DROP COLUMN {column}"))
         conn.execute(
             text(
                 "INSERT INTO projects (name, description, created_at) "
