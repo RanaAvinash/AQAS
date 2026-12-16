@@ -64,8 +64,14 @@ class Document(Base):
     size_bytes: Mapped[int] = mapped_column(Integer)
     storage_path: Mapped[str] = mapped_column(String(512))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # Audio and video only: "", "running", "done" or "failed", with any error message.
+    transcript_status: Mapped[str] = mapped_column(String(16), default="", server_default="")
+    transcript_error: Mapped[str] = mapped_column(Text, default="", server_default="")
 
     project: Mapped[Project] = relationship(back_populates="documents")
+    segments: Mapped[list["TranscriptSegment"]] = relationship(
+        cascade="all, delete-orphan", order_by="TranscriptSegment.position"
+    )
     references: Mapped[list["CodedReference"]] = relationship(
         back_populates="document", cascade="all, delete-orphan"
     )
@@ -457,3 +463,24 @@ class AIEvent(Base):
     detail: Mapped[str] = mapped_column(Text, default="")
     model: Mapped[str] = mapped_column(String(64), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class TranscriptSegment(Base):
+    """A timed stretch of an audio or video transcript.
+
+    ``start``/``end`` are code point offsets into ``Document.content``; ``start_ms`` and
+    ``end_ms`` are the matching times in the recording.
+    """
+
+    __tablename__ = "transcript_segments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer)
+    start_ms: Mapped[int] = mapped_column(Integer)
+    end_ms: Mapped[int] = mapped_column(Integer)
+    start: Mapped[int] = mapped_column(Integer)
+    end: Mapped[int] = mapped_column(Integer)
+    speaker: Mapped[str] = mapped_column(String(100), default="")

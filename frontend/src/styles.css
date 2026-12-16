@@ -235,3 +235,13 @@ a.button:hover { background: #eef3fa; border-color: #24578f; }
 .survey-options label { display: flex; flex-direction: column; font-size: 13px; gap: 2px; }
 .survey-options input { min-width: 0; }
 .survey-actions { display: flex; gap: 8px; }
+.media-panel { border: 1px solid #e4e7ec; border-radius: 8px; padding: 8px 12px; margin: 8px 0 12px; background: #fff; }
+.media-player { width: 100%; display: block; }
+.media-player.video { max-height: 320px; background: #000; border-radius: 6px; }
+.media-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.button-like { display: inline-block; padding: 1px 6px; border: 1px solid #767676; border-radius: 3px; background: #efefef; font-size: 13.3px; cursor: pointer; }
+.button-like.disabled { opacity: 0.5; cursor: default; }
+.media-timeline ol { list-style: none; padding: 0; margin: 6px 0 0; max-height: 220px; overflow-y: auto; font-size: 13px; }
+.media-timeline li { display: flex; gap: 8px; padding: 2px 4px; border-radius: 4px; }
+.media-timeline li.playing { background: #eef3fa; }
+.media-timeline li button { font-variant-numeric: tabular-nums; min-width: 44px; text-align: left; }

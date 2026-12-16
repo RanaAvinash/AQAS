@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app import __version__
+from app import __version__, transcripts
 from app import ai as ai_service
 from app.api import (
     ai,
@@ -12,6 +12,7 @@ from app.api import (
     documents,
     exchange,
     health,
+    media,
     memos,
     organize,
     projects,
@@ -22,6 +23,7 @@ from app.api import (
 )
 from app.config import Settings, get_settings
 from app.db import Database
+from app.models import Document
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -31,6 +33,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         db.migrate()
+        # A transcription that was running when the server stopped will never finish.
+        with db.session_factory() as session:
+            session.query(Document).filter(Document.transcript_status == "running").update(
+                {"transcript_status": "failed", "transcript_error": "Interrupted by a restart."}
+            )
+            session.commit()
         yield
         db.engine.dispose()
 
@@ -38,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.db = db
     app.state.ai_factory = ai_service.default_factory
+    app.state.transcriber_factory = transcripts.default_transcriber
 
     app.add_middleware(
         CORSMiddleware,
@@ -58,6 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(reports.router, prefix="/api")
     app.include_router(exchange.router, prefix="/api")
     app.include_router(surveys.router, prefix="/api")
+    app.include_router(media.router, prefix="/api")
     return app
 
 

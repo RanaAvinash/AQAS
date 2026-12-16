@@ -1,3 +1,4 @@
+import shutil
 import uuid
 from datetime import datetime
 from pathlib import Path, PurePath
@@ -9,6 +10,7 @@ from sqlalchemy import select
 from app.api.deps import SessionDep, SettingsDep
 from app.importers import ImportError_, UnsupportedFileType, extract
 from app.models import Document, Project
+from app.transcripts import media_kind
 
 router = APIRouter(tags=["documents"])
 
@@ -76,6 +78,32 @@ async def import_documents(
     failed: list[ImportFailure] = []
     for upload in files:
         name = PurePath((upload.filename or "untitled").replace("\\", "/")).name or "untitled"
+        kind = media_kind(name)
+        if kind is not None:
+            # Audio and video are streamed to disk; the transcript comes later.
+            storage.mkdir(parents=True, exist_ok=True)
+            path = storage / f"{uuid.uuid4().hex}{PurePath(name).suffix.lower()}"
+            media_limit = settings.max_media_mb * 1024 * 1024
+            with path.open("wb") as out:
+                shutil.copyfileobj(upload.file, out, 1024 * 1024)
+            size = path.stat().st_size
+            if size > media_limit:
+                path.unlink(missing_ok=True)
+                failed.append(
+                    ImportFailure(name=name, error=f"File is over {settings.max_media_mb} MB.")
+                )
+                continue
+            document = Document(
+                project_id=project_id,
+                name=name,
+                kind=kind,
+                content="",
+                size_bytes=size,
+                storage_path=str(path),
+            )
+            session.add(document)
+            imported.append(document)
+            continue
         data = await upload.read(limit + 1)
         if len(data) > limit:
             failed.append(

@@ -19,6 +19,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Local audio/video transcription. Audio never leaves the machine.
+transcribe = [
+    "faster-whisper>=1.1",
+]
 dev = [
     "pytest>=8",
     "httpx>=0.27",

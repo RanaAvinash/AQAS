@@ -3,6 +3,7 @@ export interface Health {
   version: string;
   database: boolean;
   ai_available: boolean;
+  transcription_available?: boolean;
 }
 
 export interface Project {
@@ -15,7 +16,7 @@ export interface DocumentSummary {
   id: number;
   project_id: number;
   name: string;
-  kind: "txt" | "docx" | "pdf";
+  kind: "txt" | "docx" | "pdf" | "audio" | "video";
   size_bytes: number;
   created_at: string;
 }
@@ -34,7 +35,8 @@ export interface ImportResult {
   failed: ImportFailure[];
 }
 
-export const SUPPORTED_FILE_TYPES = ".txt,.docx,.pdf";
+export const MEDIA_FILE_TYPES = ".mp3,.m4a,.wav,.ogg,.oga,.flac,.mp4,.m4v,.webm,.mov";
+export const SUPPORTED_FILE_TYPES = `.txt,.docx,.pdf,${MEDIA_FILE_TYPES}`;
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers =
@@ -300,6 +302,37 @@ export const surveysApi = {
       body: form,
     });
   },
+};
+
+export interface TranscriptSegment {
+  id: number;
+  start_ms: number;
+  end_ms: number;
+  start: number;
+  end: number;
+  speaker: string;
+}
+
+export interface Transcript {
+  status: "" | "running" | "done" | "failed";
+  error: string;
+  content: string;
+  segments: TranscriptSegment[];
+}
+
+export const mediaApi = {
+  url: (documentId: number) => `/api/documents/${documentId}/media`,
+  transcript: (documentId: number) => request<Transcript>(`/documents/${documentId}/transcript`),
+  importTranscript: (documentId: number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<Transcript>(`/documents/${documentId}/transcript`, {
+      method: "POST",
+      body: form,
+    });
+  },
+  transcribe: (documentId: number) =>
+    request<Transcript>(`/documents/${documentId}/transcribe`, { method: "POST" }),
 };
 
 export type LinkType = "document" | "code" | "case";

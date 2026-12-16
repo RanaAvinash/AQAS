@@ -109,7 +109,9 @@ export default function FilesView({
             />
           </label>
         </div>
-        <p className="hint">TXT, Word (.docx) and PDF files with selectable text.</p>
+        <p className="hint">
+          TXT, Word (.docx) and PDF files with selectable text, and audio or video recordings.
+        </p>
         <SurveyImport
           projectId={projectId}
           onImported={() =>
@@ -167,6 +169,7 @@ export default function FilesView({
           onOpenMemo={() => onOpenMemo("document", open.id, open.name)}
           documents={docs}
           onOpenDocument={onOpen}
+          onDocumentChanged={() => onOpen(open.id)}
         />
       )}
     </div>
