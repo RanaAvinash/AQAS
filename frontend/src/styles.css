@@ -225,3 +225,13 @@ a.button:hover { background: #eef3fa; border-color: #24578f; }
 .qdpx-import label.button { cursor: pointer; }
 .notice { border: 1px solid #cfe0f5; background: #f4f8fd; border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
 .notice p, .notice ul { margin: 4px 0; }
+.survey-import { margin: 4px 0 12px; }
+.survey-head { display: flex; align-items: center; gap: 10px; }
+.survey-head .hint { margin: 0; }
+.survey-preview { border: 1px solid #e4e7ec; border-radius: 6px; padding: 8px; margin-top: 8px; background: #fff; }
+.survey-preview td .hint { margin: 2px 0 0; overflow-wrap: anywhere; }
+.survey-preview select { max-width: 210px; }
+.survey-options { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0; }
+.survey-options label { display: flex; flex-direction: column; font-size: 13px; gap: 2px; }
+.survey-options input { min-width: 0; }
+.survey-actions { display: flex; gap: 8px; }

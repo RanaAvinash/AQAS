@@ -259,6 +259,49 @@ export const casesApi = {
   },
 };
 
+export type SurveyRole = "id" | "attribute" | "open" | "ignore";
+
+export interface SurveyColumn {
+  index: number;
+  name: string;
+  role: SurveyRole;
+  type: string;
+  filled: number;
+  samples: string[];
+}
+
+export interface SurveyImportResult {
+  classification: { id: number; name: string };
+  cases_created: number;
+  cases_updated: number;
+  documents: { id: number; name: string; answers: number }[];
+  errors: string[];
+}
+
+export const surveysApi = {
+  preview: (projectId: number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<{ rows: number; columns: SurveyColumn[] }>(
+      `/projects/${projectId}/surveys/preview`,
+      { method: "POST", body: form },
+    );
+  },
+  import: (
+    projectId: number,
+    file: File,
+    config: { roles: Record<number, SurveyRole>; classification: string; case_prefix: string },
+  ) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("config", JSON.stringify(config));
+    return request<SurveyImportResult>(`/projects/${projectId}/surveys/import`, {
+      method: "POST",
+      body: form,
+    });
+  },
+};
+
 export type LinkType = "document" | "code" | "case";
 
 export interface Memo {

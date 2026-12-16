@@ -9,6 +9,7 @@ import {
   SUPPORTED_FILE_TYPES,
 } from "./api";
 import DocumentViewer from "./DocumentViewer";
+import SurveyImport from "./SurveyImport";
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -109,6 +110,15 @@ export default function FilesView({
           </label>
         </div>
         <p className="hint">TXT, Word (.docx) and PDF files with selectable text.</p>
+        <SurveyImport
+          projectId={projectId}
+          onImported={() =>
+            api
+              .listDocuments(projectId)
+              .then(setDocs)
+              .catch((e: Error) => setError(e.message))
+          }
+        />
         {error && <p className="error">{error}</p>}
         {failures.length > 0 && (
           <ul className="error" aria-label="Import errors">
