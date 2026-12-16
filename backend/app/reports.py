@@ -12,7 +12,7 @@ from docx.shared import Pt, RGBColor
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Case, Classification, Code, CodedReference, Document, Project
+from app.models import AIEvent, Case, Classification, Code, CodedReference, Document, Project
 
 DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 CSV_TYPE = "text/csv; charset=utf-8"
@@ -266,3 +266,32 @@ def cases_csv(session: Session, project_id: int) -> bytes:
             + ["; ".join(d.name for d in case.documents), len(case.references), case.description]
         )
     return _csv(header, rows)
+
+
+AI_ACTIONS = {
+    "summary": "Summary",
+    "suggest_coding": "Suggested coding",
+    "sentiment": "Rated sentiment",
+    "accept": "Accepted suggestion",
+    "reject": "Rejected suggestion",
+    "codebook_review": "Codebook review",
+    "codebook_change": "Applied codebook change",
+}
+
+
+def ai_audit_csv(session: Session, project_id: int) -> bytes:
+    """Every AI action in the project, oldest first."""
+    events = session.scalars(
+        select(AIEvent).where(AIEvent.project_id == project_id).order_by(AIEvent.id)
+    )
+    rows = [
+        [
+            e.created_at.isoformat(timespec="seconds"),
+            AI_ACTIONS.get(e.action, e.action),
+            e.document_name,
+            e.detail,
+            e.model,
+        ]
+        for e in events
+    ]
+    return _csv(["Time (UTC)", "Action", "File", "Detail", "Model"], rows)

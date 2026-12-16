@@ -214,3 +214,9 @@ a.button:hover { background: #eef3fa; border-color: #24578f; }
 .ai-tone { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; border-radius: 50%; font-size: 13px; color: #fff; }
 .ai-tone.neg { background: #c2410c; }
 .ai-tone.pos { background: #15803d; }
+.ai-proposals { list-style: none; padding: 0; margin: 4px 0 0; }
+.ai-proposals li { padding: 8px 0; border-bottom: 1px solid #e7e2f7; }
+.ai-proposals blockquote { margin: 4px 0; padding-left: 10px; border-left: 3px solid #c9c0f0; }
+.ai-proposals .hint { margin: 2px 0 4px; }
+.ai-log { width: 100%; font-size: 13px; }
+.ai-log td { vertical-align: top; }

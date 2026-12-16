@@ -9,11 +9,19 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.ai import SENTIMENT_ROOT, AIError, AIService, CodebookEntry
-from app.api.codes import _next_color
+from app.ai import SENTIMENT_ROOT, AIError, AIService, CodebookEntry, ReviewCode
+from app.api.codes import CodeOut, CodeUpdate, _next_color, merge_code, update_code
 from app.api.deps import SessionDep
 from app.api.references import ReferenceOut, _code, _refs
-from app.models import Code, CodedReference, CodeSuggestion, Document, DocumentSummary
+from app.models import (
+    AIEvent,
+    Code,
+    CodedReference,
+    CodeSuggestion,
+    Document,
+    DocumentSummary,
+    Project,
+)
 
 router = APIRouter(tags=["ai"])
 
@@ -38,6 +46,32 @@ def _document(session: Session, document_id: int) -> Document:
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
     return document
+
+
+def _log(
+    session: Session,
+    project_id: int,
+    action: str,
+    detail: str = "",
+    model: str = "",
+    document_name: str = "",
+) -> None:
+    """Add an entry to the project's AI audit log (committed with the caller's changes)."""
+    session.add(
+        AIEvent(
+            project_id=project_id,
+            action=action,
+            detail=detail,
+            model=model,
+            document_name=document_name,
+            created_at=datetime.now(UTC),
+        )
+    )
+
+
+def _excerpt(text: str, limit: int = 120) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 def _run(call):
@@ -85,6 +119,7 @@ def summarize(document_id: int, session: SessionDep, ai: AIDep) -> SummaryOut:
     )
     document.summary.model = ai.model
     document.summary.created_at = datetime.now(UTC)
+    _log(session, document.project_id, "summary", "Summarised the file", ai.model, document.name)
     session.commit()
     session.refresh(document)
     return _summary_out(document.summary)
@@ -247,6 +282,17 @@ def suggest(
                 model=ai.model,
             )
         )
+    session.flush()
+    count = len(_pending(session, document_id, "codes"))
+    rule = "new codes allowed" if body.allow_new_codes else "existing codes only"
+    _log(
+        session,
+        document.project_id,
+        "suggest_coding",
+        f"{count} suggestions ({rule})",
+        ai.model,
+        document.name,
+    )
     session.commit()
     return [_suggestion_out(s) for s in _pending(session, document_id)]
 
@@ -290,6 +336,16 @@ def suggest_sentiment(document_id: int, session: SessionDep, ai: AIDep) -> list[
                 model=ai.model,
             )
         )
+    session.flush()
+    count = len(_pending(session, document_id, "sentiment"))
+    _log(
+        session,
+        document.project_id,
+        "sentiment",
+        f"{count} sentiment suggestions",
+        ai.model,
+        document.name,
+    )
     session.commit()
     return [_suggestion_out(s) for s in _pending(session, document_id, "sentiment")]
 
@@ -338,6 +394,14 @@ def _accept(session: Session, suggestion: CodeSuggestion) -> None:
     suggestion.code_id = code.id
     suggestion.new_code_name = None
     suggestion.status = "accepted"
+    _log(
+        session,
+        document.project_id,
+        "accept",
+        f"{code.name}: “{_excerpt(document.content[suggestion.start : suggestion.end])}”",
+        suggestion.model,
+        document.name,
+    )
     session.flush()
     _code(
         session,
@@ -392,6 +456,179 @@ def accept_all(document_id: int, body: AcceptAllIn, session: SessionDep) -> Acce
 def reject(suggestion_id: int, session: SessionDep) -> SuggestionOut:
     suggestion = _pending_or_404(session, suggestion_id)
     suggestion.status = "rejected"
+    document = suggestion.document
+    name = suggestion.code.name if suggestion.code else suggestion.new_code_name
+    _log(
+        session,
+        document.project_id,
+        "reject",
+        f"{name}: “{_excerpt(document.content[suggestion.start : suggestion.end])}”",
+        suggestion.model,
+        document.name,
+    )
     session.commit()
     session.refresh(suggestion)
     return _suggestion_out(suggestion)
+
+
+# ---------- codebook review ----------
+
+
+class ProposalOut(BaseModel):
+    action: Literal["describe", "rename", "merge"]
+    code_id: int
+    code_name: str
+    target_code_id: int | None = None
+    target_code_name: str | None = None
+    new_name: str | None = None
+    description: str | None = None
+    rationale: str = ""
+
+
+def _path(code: Code) -> str:
+    parts, node = [], code
+    while node is not None:
+        parts.append(node.name)
+        node = node.parent
+    return " / ".join(reversed(parts))
+
+
+def _project_or_404(session: Session, project_id: int) -> Project:
+    project = session.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return project
+
+
+def _under_sentiment(code: Code) -> bool:
+    node = code
+    while node.parent is not None:
+        node = node.parent
+    return node.name.casefold() == SENTIMENT_ROOT.casefold()
+
+
+def _is_ancestor(code: Code, other: Code) -> bool:
+    node = other
+    while node is not None:
+        if node.id == code.id:
+            return True
+        node = node.parent
+    return False
+
+
+@router.post("/projects/{project_id}/ai/codebook-review", response_model=list[ProposalOut])
+def review_codebook(project_id: int, session: SessionDep, ai: AIDep) -> list[ProposalOut]:
+    """Ask Claude to propose code descriptions, clearer names and merges.
+
+    Proposals are not stored or applied: the researcher applies the ones they want.
+    The codebook sent includes up to three short example passages per code.
+    """
+    _project_or_404(session, project_id)
+    codes = list(
+        session.scalars(select(Code).where(Code.project_id == project_id).order_by(Code.id))
+    )
+    if not codes:
+        return []
+    review = []
+    for code in codes:
+        if _under_sentiment(code):
+            continue
+        refs = sorted(code.references, key=lambda r: (r.document_id, r.start))
+        examples = [_excerpt(r.document.content[r.start : r.end], 200) for r in refs[:3]]
+        review.append(ReviewCode(code.id, _path(code), code.description, len(refs), examples))
+    raw = _run(lambda: ai.review_codebook(review)) if review else []
+
+    by_id = {c.id: c for c in codes if not _under_sentiment(c)}
+    out: list[ProposalOut] = []
+    seen = set()
+    for p in raw:
+        code = by_id.get(p.code_id)
+        if code is None:
+            continue
+        item = ProposalOut(
+            action=p.action, code_id=code.id, code_name=code.name, rationale=p.rationale.strip()
+        )
+        if p.action == "describe":
+            if not p.description.strip():
+                continue
+            item.description = p.description.strip()
+        elif p.action == "rename":
+            name = p.new_name.strip()[:200]
+            if not name or name == code.name:
+                continue
+            item.new_name = name
+        else:
+            target = by_id.get(p.target_code_id)
+            if target is None or _is_ancestor(code, target):
+                continue
+            item.target_code_id, item.target_code_name = target.id, target.name
+        key = (item.action, item.code_id, item.target_code_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+    _log(session, project_id, "codebook_review", f"{len(out)} proposals", ai.model)
+    session.commit()
+    return out
+
+
+class ApplyIn(BaseModel):
+    action: Literal["describe", "rename", "merge"]
+    code_id: int
+    target_code_id: int | None = None
+    new_name: str | None = None
+    description: str | None = None
+
+
+@router.post("/projects/{project_id}/ai/codebook-review/apply", response_model=CodeOut)
+def apply_proposal(project_id: int, body: ApplyIn, session: SessionDep) -> CodeOut:
+    """Apply one codebook proposal the researcher accepted, and log it."""
+    code = session.get(Code, body.code_id)
+    if code is None or code.project_id != project_id:
+        raise HTTPException(status_code=404, detail="Code not found")
+    name = code.name
+    if body.action == "describe":
+        if body.description is None:
+            raise HTTPException(status_code=422, detail="description is required")
+        result = update_code(code.id, CodeUpdate(description=body.description), session)
+        detail = f"Described {name}: {_excerpt(body.description)}"
+    elif body.action == "rename":
+        if not body.new_name:
+            raise HTTPException(status_code=422, detail="new_name is required")
+        result = update_code(code.id, CodeUpdate(name=body.new_name), session)
+        detail = f"Renamed {name} to {result.name}"
+    else:
+        if body.target_code_id is None:
+            raise HTTPException(status_code=422, detail="target_code_id is required")
+        result = merge_code(code.id, body.target_code_id, session)
+        detail = f"Merged {name} into {result.name}"
+    _log(session, project_id, "codebook_change", detail)
+    session.commit()
+    return result
+
+
+# ---------- audit log ----------
+
+
+class AIEventOut(BaseModel):
+    model_config = {"from_attributes": True}
+
+    id: int
+    action: str
+    document_name: str
+    detail: str
+    model: str
+    created_at: datetime
+
+
+@router.get("/projects/{project_id}/ai/audit", response_model=list[AIEventOut])
+def audit_log(project_id: int, session: SessionDep, limit: int = 200) -> list[AIEventOut]:
+    """The project's AI audit log, newest first."""
+    _project_or_404(session, project_id)
+    events = session.scalars(
+        select(AIEvent)
+        .where(AIEvent.project_id == project_id)
+        .order_by(AIEvent.id.desc())
+        .limit(max(1, min(limit, 1000)))
+    )
+    return [AIEventOut.model_validate(e) for e in events]

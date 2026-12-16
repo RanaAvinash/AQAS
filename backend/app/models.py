@@ -46,6 +46,7 @@ class Project(Base):
     cases: Mapped[list["Case"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
+    ai_events: Mapped[list["AIEvent"]] = relationship(cascade="all, delete-orphan")
 
 
 class Document(Base):
@@ -437,3 +438,22 @@ class CodeSuggestion(Base):
 
     document: Mapped[Document] = relationship(back_populates="suggestions")
     code: Mapped["Code | None"] = relationship(back_populates="suggestions")
+
+
+class AIEvent(Base):
+    """One entry in the AI audit log: what was asked of or done with AI, and when.
+
+    ``document_name`` is copied, not linked, so the log survives deleting the file.
+    """
+
+    __tablename__ = "ai_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    action: Mapped[str] = mapped_column(String(32))
+    document_name: Mapped[str] = mapped_column(String(255), default="")
+    detail: Mapped[str] = mapped_column(Text, default="")
+    model: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

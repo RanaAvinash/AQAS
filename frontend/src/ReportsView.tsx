@@ -1,12 +1,27 @@
-import { useMemo, useState } from "react";
-import { Code } from "./api";
+import { useEffect, useMemo, useState } from "react";
+import { AiEvent, aiApi, Code } from "./api";
 import { CheckList } from "./QueryScope";
 import { flattenTree } from "./text";
+
+/** Server times are UTC; SQLite returns them without a zone. */
+const utc = (iso: string) => new Date(/(Z|[+-]\d\d:\d\d)$/.test(iso) ? iso : `${iso}Z`);
 
 /** Download links for the project's reports. Files are built by the server on request. */
 export default function ReportsView({ projectId, codes }: { projectId: number; codes: Code[] }) {
   const tree = useMemo(() => flattenTree(codes), [codes]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [aiEvents, setAiEvents] = useState<AiEvent[]>([]);
+
+  useEffect(() => {
+    let current = true;
+    aiApi
+      .audit(projectId)
+      .then((events) => current && setAiEvents(events))
+      .catch(() => current && setAiEvents([]));
+    return () => {
+      current = false;
+    };
+  }, [projectId]);
   const base = `/api/projects/${projectId}/reports`;
   const codeQuery = tree
     .filter(({ item }) => selected.has(item.id))
@@ -73,6 +88,42 @@ export default function ReportsView({ projectId, codes }: { projectId: number; c
         </p>
         <div className="downloads">
           <a className="button" href={`${base}/cases`} download>
+            Download CSV
+          </a>
+        </div>
+      </div>
+
+      <div className="chart-card">
+        <h3>AI audit log</h3>
+        <p className="hint">
+          Every time AI was used: summaries, suggestions, sentiment, codebook reviews, and which
+          suggestions were accepted or rejected, with the model and time.
+        </p>
+        {aiEvents.length === 0 ? (
+          <p className="hint">No AI activity in this project.</p>
+        ) : (
+          <table className="ai-log">
+            <caption className="hint">Latest {Math.min(aiEvents.length, 10)}</caption>
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>File</th>
+                <th>What</th>
+              </tr>
+            </thead>
+            <tbody>
+              {aiEvents.slice(0, 10).map((e) => (
+                <tr key={e.id}>
+                  <td>{utc(e.created_at).toLocaleString()}</td>
+                  <td>{e.document_name || "—"}</td>
+                  <td>{e.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <div className="downloads">
+          <a className="button" href={`${base}/ai-audit`} download>
             Download CSV
           </a>
         </div>

@@ -17,6 +17,7 @@ from app.config import Settings
 MODEL = "claude-opus-5-5"
 MAX_SUGGESTIONS = 30
 MAX_SENTIMENT = 60
+MAX_PROPOSALS = 25
 
 # Sentiment codes, from most negative to most positive. Neutral passages are not coded.
 SENTIMENT_ROOT = "Sentiment"
@@ -32,6 +33,17 @@ class AIError(Exception):
 class CodebookEntry:
     name: str
     description: str
+
+
+@dataclass
+class ReviewCode:
+    """A code as shown to the codebook reviewer."""
+
+    id: int
+    path: str
+    description: str
+    reference_count: int
+    examples: list[str]
 
 
 class SummaryResult(BaseModel):
@@ -60,6 +72,19 @@ class SentimentResult(BaseModel):
     passages: list[RawSentiment]
 
 
+class RawProposal(BaseModel):
+    action: Literal["describe", "rename", "merge"]
+    code_id: int
+    target_code_id: int
+    new_name: str
+    description: str
+    rationale: str
+
+
+class ProposalsResult(BaseModel):
+    proposals: list[RawProposal]
+
+
 class AIService(Protocol):
     model: str
 
@@ -74,6 +99,8 @@ class AIService(Protocol):
     ) -> list[RawSuggestion]: ...
 
     def classify_sentiment(self, document_name: str, text: str) -> list[RawSentiment]: ...
+
+    def review_codebook(self, codes: list[ReviewCode]) -> list[RawProposal]: ...
 
 
 def _schema(model: type[BaseModel]) -> dict:
@@ -205,6 +232,34 @@ class ClaudeService:
         )
         result = self._ask(prompt, SentimentResult, effort="medium")
         return result.passages[:MAX_SENTIMENT]
+
+    def review_codebook(self, codes: list[ReviewCode]) -> list[RawProposal]:
+        lines = []
+        for c in codes:
+            lines.append(
+                f'<code id="{c.id}" path="{c.path}" passages="{c.reference_count}">\n'
+                f"description: {c.description or '(none)'}\n"
+                + "".join(f"example: {e}\n" for e in c.examples)
+                + "</code>"
+            )
+        prompt = (
+            "Review the codebook below from a qualitative research project and propose "
+            "improvements for the researcher to accept or reject.\n"
+            "Actions:\n"
+            "- describe: write a description for a code that has none or a vague one. "
+            "Base it on the name and example passages; one or two sentences saying when to "
+            "apply the code. Put it in description.\n"
+            "- rename: give a clearer name in new_name, only when the current one is "
+            "unclear, misspelt or misleading.\n"
+            "- merge: when two codes mean the same thing, merge code_id into "
+            "target_code_id (the clearer or more used one).\n"
+            "Rules: use the ids given. Fill unused fields with 0 or an empty string. "
+            "rationale is one sentence. Leave out codes that are fine. Never touch codes "
+            f"under Sentiment. At most {MAX_PROPOSALS} proposals, most useful first.\n\n"
+            "<codebook>\n" + "\n".join(lines) + "\n</codebook>"
+        )
+        result = self._ask(prompt, ProposalsResult, effort="high")
+        return result.proposals[:MAX_PROPOSALS]
 
 
 def default_factory(settings: Settings) -> AIService:
