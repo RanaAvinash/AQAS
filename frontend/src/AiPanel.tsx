@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { aiApi, AiSummary, api, CodeSuggestion, DocumentFull, Reference } from "./api";
+import { aiApi, AiSummary, CodeSuggestion, DocumentFull, Reference } from "./api";
+import { useAiAvailable } from "./useAiAvailable";
 
 /**
  * AI help for one file: a summary, and suggested coding that a person accepts or
@@ -12,24 +13,13 @@ export default function AiPanel({
   doc: DocumentFull;
   onCoded: (references: Reference[]) => void;
 }) {
-  const [available, setAvailable] = useState(false);
+  const available = useAiAvailable();
   const [open, setOpen] = useState(false);
   const [summary, setSummary] = useState<AiSummary | null>(null);
   const [suggestions, setSuggestions] = useState<CodeSuggestion[]>([]);
   const [allowNew, setAllowNew] = useState(true);
   const [busy, setBusy] = useState<"summary" | "suggest" | "sentiment" | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let current = true;
-    api
-      .health()
-      .then((h) => current && setAvailable(h.ai_available))
-      .catch(() => current && setAvailable(false));
-    return () => {
-      current = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (!available) return;

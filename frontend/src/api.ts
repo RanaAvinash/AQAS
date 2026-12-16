@@ -579,7 +579,35 @@ export interface CodeSuggestion {
   model: string;
 }
 
+export interface CodebookProposal {
+  action: "describe" | "rename" | "merge";
+  code_id: number;
+  code_name: string;
+  target_code_id: number | null;
+  target_code_name: string | null;
+  new_name: string | null;
+  description: string | null;
+  rationale: string;
+}
+
+export interface AiEvent {
+  id: number;
+  action: string;
+  document_name: string;
+  detail: string;
+  model: string;
+  created_at: string;
+}
+
 export const aiApi = {
+  reviewCodebook: (projectId: number) =>
+    request<CodebookProposal[]>(`/projects/${projectId}/ai/codebook-review`, { method: "POST" }),
+  applyProposal: (projectId: number, proposal: CodebookProposal) =>
+    request<Code>(`/projects/${projectId}/ai/codebook-review/apply`, {
+      method: "POST",
+      body: json(proposal),
+    }),
+  audit: (projectId: number) => request<AiEvent[]>(`/projects/${projectId}/ai/audit`),
   summary: (documentId: number) => request<AiSummary | null>(`/documents/${documentId}/ai/summary`),
   summarize: (documentId: number) =>
     request<AiSummary>(`/documents/${documentId}/ai/summary`, { method: "POST" }),

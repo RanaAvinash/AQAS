@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Code, CodeReference, codesApi, LinkType } from "./api";
+import CodebookReview from "./CodebookReview";
 import CodePicker from "./CodePicker";
 import { descendantIds, flattenTree } from "./text";
 
@@ -32,7 +33,10 @@ export default function CodesView({
 
   useEffect(() => {
     if (selectedId === null) return setRefs([]);
-    codesApi.references(selectedId).then(setRefs).catch((e: Error) => setError(e.message));
+    codesApi
+      .references(selectedId)
+      .then(setRefs)
+      .catch((e: Error) => setError(e.message));
   }, [selectedId, codes]);
 
   useEffect(() => {
@@ -128,6 +132,7 @@ export default function CodesView({
           </tbody>
         </table>
         {codes.length === 0 && <p>No codes yet. Add one here or while reading a file.</p>}
+        {codes.length > 0 && <CodebookReview projectId={projectId} onChanged={onChanged} />}
       </section>
 
       {selected && (
@@ -159,10 +164,7 @@ export default function CodesView({
                 Move to top level
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => onOpenMemo("code", selected.id, selected.name)}
-            >
+            <button type="button" onClick={() => onOpenMemo("code", selected.id, selected.name)}>
               Code memo
             </button>
             <button type="button" className="danger" onClick={() => onDelete(selected)}>

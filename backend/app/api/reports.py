@@ -65,3 +65,10 @@ def cases(project_id: int, session: SessionDep) -> Response:
     """Cases with their classification, attribute values and files, as CSV."""
     project = _project(session, project_id)
     return _download(reports.cases_csv(session, project_id), project, "cases", "csv")
+
+
+@router.get("/projects/{project_id}/reports/ai-audit")
+def ai_audit(project_id: int, session: SessionDep) -> Response:
+    """The AI audit log as CSV: what was sent to or done with AI, when and by which model."""
+    project = _project(session, project_id)
+    return _download(reports.ai_audit_csv(session, project_id), project, "ai-audit", "csv")

@@ -3,7 +3,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from app.ai import AIError, RawSentiment, RawSuggestion, SummaryResult, _schema
+from app.ai import AIError, RawProposal, RawSentiment, RawSuggestion, SummaryResult, _schema
 from app.api.ai import locate
 from app.config import Settings
 from app.main import create_app
@@ -22,6 +22,8 @@ class FakeAI:
         self.calls = []
         self.suggestions = []
         self.sentiment = []
+        self.proposals = []
+        self.reviewed = []
         self.error = None
 
     def summarize(self, name, text):
@@ -39,6 +41,10 @@ class FakeAI:
     def classify_sentiment(self, name, text):
         self.calls.append(("sentiment", name))
         return self.sentiment
+
+    def review_codebook(self, codes):
+        self.reviewed = codes
+        return self.proposals
 
 
 @pytest.fixture
@@ -257,6 +263,110 @@ def test_accept_all_suggestions(client, fake, project):
     assert names.count("Teamwork") == 1
 
 
+def _p(action, code_id, target=0, new_name="", description="", why="clearer"):
+    return RawProposal(
+        action=action,
+        code_id=code_id,
+        target_code_id=target,
+        new_name=new_name,
+        description=description,
+        rationale=why,
+    )
+
+
+def test_codebook_review_and_apply(client, fake, project):
+    pid, doc, sleep = project["id"], project["doc"], project["sleep"]
+
+    def code(name, parent=None):
+        body = {"name": name, "parent_id": parent}
+        return client.post(f"/api/projects/{pid}/codes", json=body).json()["id"]
+
+    typo, dup = code("Teamwrk"), code("Team work")
+    child = code("Handover", dup)
+    root = code("Sentiment")
+    neg = code("Very negative", root)
+    client.post(f"/api/documents/{doc}/code", json={"code_id": typo, "start": 46, "end": 69})
+    client.post(f"/api/documents/{doc}/code", json={"code_id": dup, "start": 0, "end": 3})
+
+    fake.proposals = [
+        _p("describe", sleep, description="Talk about sleep and rest."),
+        _p("rename", typo, new_name="Teamwork"),
+        _p("merge", dup, target=typo),
+        _p("merge", dup, target=typo),  # duplicate
+        _p("describe", 999, description="x"),  # unknown code
+        _p("describe", sleep, description="  "),  # empty
+        _p("rename", typo, new_name="Teamwrk"),  # unchanged
+        _p("merge", dup, target=child),  # into its own child
+        _p("merge", typo, target=neg),  # sentiment codes are left alone
+    ]
+    res = client.post(f"/api/projects/{pid}/ai/codebook-review")
+    assert res.status_code == 200, res.text
+    out = res.json()
+    assert [(p["action"], p["code_name"]) for p in out] == [
+        ("describe", "Sleep"),
+        ("rename", "Teamwrk"),
+        ("merge", "Team work"),
+    ]
+    assert out[2]["target_code_name"] == "Teamwrk"
+    sent = {c.path: c for c in fake.reviewed}
+    assert set(sent) == {"Sleep", "Teamwrk", "Team work", "Team work / Handover"}
+    assert sent["Teamwrk"].examples == [TEXT[46:69]]
+    assert sent["Teamwrk"].reference_count == 1
+
+    for proposal in out:
+        res = client.post(f"/api/projects/{pid}/ai/codebook-review/apply", json=proposal)
+        assert res.status_code == 200, res.text
+    codes = {c["name"]: c for c in client.get(f"/api/projects/{pid}/codes").json()}
+    assert codes["Sleep"]["description"] == "Talk about sleep and rest."
+    assert "Teamwrk" not in codes and "Team work" not in codes
+    assert codes["Teamwork"]["reference_count"] == 2
+    assert codes["Handover"]["parent_id"] == codes["Teamwork"]["id"]
+
+    log = client.get(f"/api/projects/{pid}/ai/audit").json()
+    assert [e["detail"] for e in log] == [
+        "Merged Team work into Teamwork",
+        "Renamed Teamwrk to Teamwork",
+        "Described Sleep: Talk about sleep and rest.",
+        "3 proposals",
+    ]
+    assert log[-1]["model"] == "fake-model"
+
+    bad = {"action": "merge", "code_id": codes["Sleep"]["id"]}
+    res = client.post(f"/api/projects/{pid}/ai/codebook-review/apply", json=bad)
+    assert res.status_code == 422
+
+
+def test_audit_log_records_ai_work(client, fake, project):
+    pid, doc = project["id"], project["doc"]
+    client.post(f"/api/documents/{doc}/ai/summary")
+    fake.suggestions = [_s("I sleep badly", "Sleep"), _s("Night shifts are hard", "Sleep")]
+    out = client.post(f"/api/documents/{doc}/ai/suggestions", json={"allow_new_codes": False})
+    first, second = out.json()
+    client.post(f"/api/suggestions/{second['id']}/accept")
+    client.post(f"/api/suggestions/{first['id']}/reject")
+
+    log = client.get(f"/api/projects/{pid}/ai/audit").json()
+    assert [(e["action"], e["document_name"], e["detail"]) for e in log] == [
+        ("reject", "fg1.txt", "Sleep: “Night shifts are hard”"),
+        ("accept", "fg1.txt", "Sleep: “I sleep badly”"),
+        ("suggest_coding", "fg1.txt", "2 suggestions (existing codes only)"),
+        ("summary", "fg1.txt", "Summarised the file"),
+    ]
+
+    res = client.get(f"/api/projects/{pid}/reports/ai-audit")
+    assert res.status_code == 200
+    assert 'filename="AI-ai-audit.csv"' in res.headers["content-disposition"]
+    lines = res.content.decode("utf-8-sig").splitlines()
+    assert lines[0] == "Time (UTC),Action,File,Detail,Model"
+    assert lines[1].split(",")[1:] == ["Summary", "fg1.txt", "Summarised the file", "fake-model"]
+    assert len(lines) == 5
+
+    # The log is kept when the file is deleted.
+    client.delete(f"/api/documents/{doc}")
+    assert len(client.get(f"/api/projects/{pid}/ai/audit").json()) == 4
+    assert client.get("/api/projects/999/ai/audit").status_code == 404
+
+
 class _Block:
     def __init__(self, text):
         self.type, self.text = "text", text
@@ -323,6 +433,25 @@ def test_claude_service_sentiment(monkeypatch):
     service, _ = _service(monkeypatch, _Message(json.dumps({"passages": [bad]})))
     with pytest.raises(AIError, match="could not be read"):
         service.classify_sentiment("a.txt", "text")
+
+
+def test_claude_service_codebook_review(monkeypatch):
+    from app.ai import ReviewCode
+
+    item = {
+        "action": "rename",
+        "code_id": 3,
+        "target_code_id": 0,
+        "new_name": "Teamwork",
+        "description": "",
+        "rationale": "typo",
+    }
+    service, sent = _service(monkeypatch, _Message(json.dumps({"proposals": [item]})))
+    out = service.review_codebook([ReviewCode(3, "Teamwrk", "", 2, ["the team pulls"])])
+    assert out[0].new_name == "Teamwork"
+    prompt = sent["messages"][0]["content"]
+    assert '<code id="3" path="Teamwrk" passages="2">' in prompt
+    assert "example: the team pulls" in prompt
 
 
 @pytest.mark.parametrize(
