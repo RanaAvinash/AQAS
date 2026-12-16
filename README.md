@@ -7,7 +7,10 @@ qualitative data, with cases, memos, queries, visualizations and optional AI ass
 
 ## Install and run on your computer
 
-You need Python 3.12+ and Node.js 20+. From the AQAS folder:
+On Windows, the easiest way is `AQAS-Setup-<version>.exe` from the Releases page, built by the
+`Windows installer` workflow (`packaging/windows/`). It bundles everything.
+
+Otherwise you need Python 3.12+ and Node.js 20+. From the AQAS folder:
 
 ```bash
 scripts/install.sh            # Windows: double-click scripts\install.bat

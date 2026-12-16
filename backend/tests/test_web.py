@@ -74,5 +74,16 @@ def test_cli_respects_configured_values(tmp_path, monkeypatch):
 
 def test_cli_stops_when_port_is_taken(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "port_in_use", lambda host, port: True)
+    monkeypatch.setattr(cli, "is_aqas", lambda url: False)
     assert cli.main(["--data-dir", str(tmp_path / "d"), "--no-browser"]) == 1
-    assert "already in use" in capsys.readouterr().err
+    assert "already used by another program" in capsys.readouterr().err
+
+
+def test_cli_opens_a_running_aqas_instead_of_failing(tmp_path, monkeypatch, capsys):
+    opened = []
+    monkeypatch.setattr(cli, "port_in_use", lambda host, port: True)
+    monkeypatch.setattr(cli, "is_aqas", lambda url: True)
+    monkeypatch.setattr(cli.webbrowser, "open", opened.append)
+    assert cli.main(["--data-dir", str(tmp_path / "d")]) == 0
+    assert opened == ["http://localhost:8765"]
+    assert "already running" in capsys.readouterr().out

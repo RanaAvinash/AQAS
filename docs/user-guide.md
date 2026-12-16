@@ -8,6 +8,23 @@ features.
 
 ## Install
 
+### Windows: the installer (easiest)
+
+Download `AQAS-Setup-<version>.exe` from the project's GitHub **Releases** page (or from the
+latest run of the **Windows installer** workflow under **Actions**), double-click it and follow
+the steps. It needs no administrator rights and nothing else installed first. Windows may say
+"Windows protected your PC" because the installer is not signed yet: click **More info → Run
+anyway**.
+
+Start AQAS from the Start menu (or the desktop icon). It opens in your browser at
+http://localhost:8765; keep the AQAS window open while you work and close it to stop AQAS.
+To update, run a newer installer. Uninstall from **Settings → Apps**; your projects are kept.
+
+The installer does not include local transcription. To transcribe recordings on your
+computer, use the install scripts below with `--with-transcription`.
+
+### Windows, macOS and Linux: install scripts
+
 You need two free programs first:
 
 - **Python 3.12 or newer**: https://www.python.org/downloads/ (on Windows, tick "Add
@@ -116,8 +133,8 @@ accept or reject each one, and accepted coding is recorded under the coder name 
 
 - **"Python 3.12 or newer is needed" / "Node.js 20 or newer is needed"**: install it from the
   link shown, open a new terminal window, and run the installer again.
-- **"Port 8765 is already in use"**: AQAS is probably already running; open
-  http://localhost:8765. Otherwise start it with another port, such as `--port 8800`.
+- **"Port 8765 is already used by another program"**: start AQAS on another port, such as
+  `--port 8800`. (If AQAS itself is already running, starting it again just opens it.)
 - **Windows says the script is from an unknown publisher**: choose **More info → Run anyway**.
   The `.bat` files only run the PowerShell scripts next to them.
 - **Transcription fails with "Could not download the Whisper model"**: the first transcription
