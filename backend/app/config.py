@@ -25,13 +25,18 @@ class Settings(BaseSettings):
     # Audio and video files are larger, so they have their own limit.
     max_media_mb: int = 2048
 
-    # Local transcription with faster-whisper (optional install: pip install
-    # "aqas[transcribe]"). Audio never leaves the machine. The model is downloaded
-    # once, on first use. Sizes: tiny, base, small, medium, large-v3.
+    # Local transcription with faster-whisper (optional install: the installer's
+    # --with-transcription option, or pip install "./backend[transcribe]"). Audio
+    # never leaves the machine. The model is downloaded once, on first use.
+    # Sizes: tiny, base, small, medium, large-v3.
     whisper_model: str = "small"
     whisper_device: str = "auto"
 
     cors_origins: list[str] = ["http://localhost:5173"]
+
+    # The built web app (frontend/dist). When it exists the backend serves it, so
+    # one process runs all of AQAS. Defaults to frontend/dist next to the backend.
+    web_dir: Path | None = None
 
     @property
     def ai_available(self) -> bool:

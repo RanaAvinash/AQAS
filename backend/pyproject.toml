@@ -1,7 +1,7 @@
 [project]
-name = "aqas-backend"
+name = "aqas"
 version = "0.1.0"
-description = "AQAS qualitative analysis backend"
+description = "AQAS qualitative analysis software"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
@@ -17,6 +17,9 @@ dependencies = [
     "anthropic>=2.21",
     "defusedxml>=0.7",
 ]
+
+[project.scripts]
+aqas = "app.cli:main"
 
 [project.optional-dependencies]
 # Local audio/video transcription. Audio never leaves the machine.

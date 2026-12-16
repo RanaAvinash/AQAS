@@ -192,7 +192,10 @@ def transcribe(
     if request.app.state.transcriber_factory(request.app.state.settings) is None:
         raise HTTPException(
             status_code=503,
-            detail='Local transcription is not installed. Run: pip install "aqas[transcribe]"',
+            detail=(
+                "Local transcription is not installed. "
+                "Run the installer again with --with-transcription."
+            ),
         )
     if document.transcript_status == "running":
         raise HTTPException(status_code=409, detail="Transcription is already running")
