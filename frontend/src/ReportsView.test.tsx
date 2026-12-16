@@ -37,6 +37,7 @@ describe("ReportsView", () => {
       "/api/projects/3/reports/coding?format=docx",
       "/api/projects/3/reports/coding?format=csv",
       "/api/projects/3/reports/cases",
+      "/api/projects/3/export/qdpx",
       "/api/projects/3/reports/ai-audit",
     ]);
     fireEvent.click(screen.getByLabelText("Report code: Pay"));

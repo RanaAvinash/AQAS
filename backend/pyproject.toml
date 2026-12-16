@@ -15,6 +15,7 @@ dependencies = [
     "openpyxl>=3.1",
     "alembic>=1.13",
     "anthropic>=2.21",
+    "defusedxml>=0.7",
 ]
 
 [project.optional-dependencies]

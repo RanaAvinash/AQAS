@@ -10,6 +10,7 @@ from app.api import (
     cases,
     codes,
     documents,
+    exchange,
     health,
     memos,
     organize,
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(organize.router, prefix="/api")
     app.include_router(queries.router, prefix="/api")
     app.include_router(reports.router, prefix="/api")
+    app.include_router(exchange.router, prefix="/api")
     return app
 
 

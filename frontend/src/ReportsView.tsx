@@ -94,6 +94,20 @@ export default function ReportsView({ projectId, codes }: { projectId: number; c
       </div>
 
       <div className="chart-card">
+        <h3>Project for other QDA software</h3>
+        <p className="hint">
+          The whole project as a REFI-QDA .qdpx file: files, codes, coding with coder names, cases
+          and attributes, memos, annotations, sets and see-also links. Other qualitative analysis
+          programs that support REFI-QDA can open it, and AQAS can import it again.
+        </p>
+        <div className="downloads">
+          <a className="button" href={`/api/projects/${projectId}/export/qdpx`} download>
+            Download .qdpx
+          </a>
+        </div>
+      </div>
+
+      <div className="chart-card">
         <h3>AI audit log</h3>
         <p className="hint">
           Every time AI was used: summaries, suggestions, sentiment, codebook reviews, and which

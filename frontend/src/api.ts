@@ -53,8 +53,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+export interface QdpxImport {
+  project: Project;
+  counts: Record<string, number>;
+  warnings: string[];
+}
+
 export const api = {
   health: () => request<Health>("/health"),
+  importQdpx: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<QdpxImport>("/import/qdpx", { method: "POST", body: form });
+  },
   listProjects: () => request<Project[]>("/projects"),
   createProject: (name: string, description = "") =>
     request<Project>("/projects", {

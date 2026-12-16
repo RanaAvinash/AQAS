@@ -220,3 +220,8 @@ a.button:hover { background: #eef3fa; border-color: #24578f; }
 .ai-proposals .hint { margin: 2px 0 4px; }
 .ai-log { width: 100%; font-size: 13px; }
 .ai-log td { vertical-align: top; }
+
+.qdpx-import { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
+.qdpx-import label.button { cursor: pointer; }
+.notice { border: 1px solid #cfe0f5; background: #f4f8fd; border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
+.notice p, .notice ul { margin: 4px 0; }
