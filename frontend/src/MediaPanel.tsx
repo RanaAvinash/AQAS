@@ -180,7 +180,7 @@ export default function MediaPanel({
           No transcript yet. Import an SRT, WebVTT or timestamped text file
           {canTranscribe
             ? ", or transcribe it here. The recording stays on this computer."
-            : '. To transcribe here, install local Whisper: pip install "aqas[transcribe]".'}
+            : ". To transcribe here, run the AQAS installer again with --with-transcription."}
         </p>
       )}
       {segments.length > 0 && (

@@ -196,7 +196,7 @@ def test_transcription_failure_and_missing_install(client, fake, audio):
     client.app.state.transcriber_factory = lambda _s: None
     res = client.post(f"/api/documents/{audio['id']}/transcribe")
     assert res.status_code == 503
-    assert "aqas[transcribe]" in res.json()["detail"]
+    assert "--with-transcription" in res.json()["detail"]
     assert client.get("/api/health").json()["transcription_available"] is False
 
 

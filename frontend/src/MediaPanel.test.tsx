@@ -118,7 +118,7 @@ describe("MediaPanel", () => {
     render(
       <MediaPanel doc={{ ...DOC, content: "" }} selection={null} onTranscriptChanged={onChanged} />,
     );
-    expect(await screen.findByText(/aqas\[transcribe\]/)).toBeInTheDocument();
+    expect(await screen.findByText(/--with-transcription/)).toBeInTheDocument();
     expect(screen.queryByText("Transcribe on this computer")).toBeNull();
     fireEvent.change(screen.getByLabelText("Transcript file"), {
       target: { files: [new File(["1\n00:00:01,000 --> 00:00:02,000\nHi"], "t.srt")] },

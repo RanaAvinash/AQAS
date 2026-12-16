@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app import __version__, transcripts
+from app import __version__, transcripts, web
 from app import ai as ai_service
 from app.api import (
     ai,
@@ -68,6 +68,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(exchange.router, prefix="/api")
     app.include_router(surveys.router, prefix="/api")
     app.include_router(media.router, prefix="/api")
+    # Last, so the web app's catch-all route never shadows the API.
+    app.state.web_app_served = web.mount_web_app(app, settings.web_dir or web.default_web_dir())
     return app
 
 
