@@ -5,6 +5,7 @@ import os
 import socket
 import sys
 import threading
+import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -42,6 +43,15 @@ def port_in_use(host: str, port: int) -> bool:
     return False
 
 
+def is_aqas(url: str) -> bool:
+    """Whether the server at url is an AQAS that is already running."""
+    try:
+        with urllib.request.urlopen(f"{url}/api/health", timeout=2) as res:
+            return b'"database"' in res.read()
+    except OSError:
+        return False
+
+
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="aqas", description="Start AQAS on this computer and open it in your browser."
@@ -74,9 +84,14 @@ def main(argv: list[str] | None = None) -> int:
     url = f"http://{browser_host}:{args.port}"
 
     if port_in_use(args.host, args.port):
+        if is_aqas(url):
+            print(f"AQAS is already running at {url}", flush=True)
+            if not args.no_browser:
+                webbrowser.open(url)
+            return 0
         print(
-            f"Port {args.port} is already in use. AQAS may already be running at {url}.\n"
-            "Open that address, or start AQAS on another port with --port.",
+            f"Port {args.port} is already used by another program.\n"
+            "Start AQAS on another port with --port, for example --port 8800.",
             file=sys.stderr,
         )
         return 1

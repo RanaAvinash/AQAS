@@ -1,5 +1,6 @@
 """Serve the built web app from the backend, so one process runs all of AQAS."""
 
+import sys
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -7,7 +8,11 @@ from fastapi.responses import FileResponse
 
 
 def default_web_dir() -> Path:
-    """frontend/dist in a source checkout (backend/app/web.py -> repo root)."""
+    """frontend/dist in a source checkout, or web/ inside a packaged (PyInstaller) app."""
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle:
+        return Path(bundle) / "web"
+    # backend/app/web.py -> repo root
     return Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
