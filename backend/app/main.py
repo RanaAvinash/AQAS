@@ -18,6 +18,7 @@ from app.api import (
     queries,
     references,
     reports,
+    surveys,
 )
 from app.config import Settings, get_settings
 from app.db import Database
@@ -56,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(queries.router, prefix="/api")
     app.include_router(reports.router, prefix="/api")
     app.include_router(exchange.router, prefix="/api")
+    app.include_router(surveys.router, prefix="/api")
     return app
 
 
